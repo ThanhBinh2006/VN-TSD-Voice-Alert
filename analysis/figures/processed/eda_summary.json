@@ -10735,10 +10735,10 @@
     "leak_pairs": []
   },
   "quality": {
-    "samples_analyzed": 600,
-    "mean_brightness": 81.34,
-    "median_sharpness": 703.16,
-    "blur_pct": 5.5
+    "samples_analyzed": 999,
+    "mean_brightness": 81.92,
+    "median_sharpness": 717.12,
+    "blur_pct": 5.71
   },
   "context": {
     "num_train_images": 8945,
