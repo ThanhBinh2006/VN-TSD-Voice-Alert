@@ -172,8 +172,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--out-dir",
         type=Path,
-        default=PROJECT_ROOT / "data" / "processed",
-        help="Thư mục artifact; có thể đặt thành outputs/context.",
+        default=PROJECT_ROOT / "models" / "context",
+        help="Thư mục artifact; mặc định models/context (được git track).",
     )
     parser.add_argument(
         "--classes-csv",

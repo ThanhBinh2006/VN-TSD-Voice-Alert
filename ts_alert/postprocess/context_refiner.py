@@ -76,10 +76,19 @@ class ContextRefiner:
 
         options = dict(cfg or {})
         root = Path(__file__).resolve().parents[2]
+        custom_dir = (
+            options.get("matrix_dir")
+            or (options.get("context") or {}).get("matrix_dir")
+            or (options.get("inference") or {}).get("context", {}).get("matrix_dir")
+            or (options.get("paths") or {}).get("context_dir")
+        )
         directories = [
+            Path(custom_dir).resolve() if custom_dir else None,
+            root / "models" / "context",
             root / "data" / "processed",
             root / "outputs" / "context",
         ]
+        directories = [d for d in directories if d is not None]
 
         count_path = self._find_path(
             matrix_path if matrix_path is not None else options.get("matrix_path"),

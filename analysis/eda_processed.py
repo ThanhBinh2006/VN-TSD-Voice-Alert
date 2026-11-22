@@ -196,6 +196,14 @@ def analyze_processed_dataset(
         context_meta,
         class_names=class_names,
     )
+    models_context_dir = repo_root / "models" / "context"
+    save_context_artifacts(
+        models_context_dir,
+        cooc_matrix,
+        prob_matrix,
+        context_meta,
+        class_names=class_names,
+    )
     plot_cooccurrence_heatmap(
         cooc_matrix,
         target_dir / "10_context_cooccurrence.png",
