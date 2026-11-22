@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, Literal
 
 import numpy as np
 import torch
@@ -128,17 +129,29 @@ def compute_metrics(
     num_classes: int,
     iou_threshold: float = 0.50,
     conf_threshold: float = 0.25,
-) -> dict:
-    """Tính mAP/AR và precision, recall, F1 micro trên toàn bộ tập dữ liệu.
+    average: Literal["macro", "micro"] = "macro",
+) -> dict[str, float]:
+    """Tính mAP/AR và precision, recall, F1 theo macro hoặc micro.
 
-    mAP/AR sử dụng toàn bộ dự đoán. Precision/recall/F1 lọc confidence,
-    rồi ghép một-một theo IoU giảm dần trong từng ảnh và từng lớp.
-    Confidence bị thiếu được xem là 1.0; mẫu số bằng 0 cho kết quả 0.
+    mAP/AR sử dụng toàn bộ dự đoán theo chuẩn COCO (MeanAveragePrecision).
+    Precision/recall/F1 lọc confidence rồi ghép một-một theo IoU
+    giảm dần trong từng ảnh, chỉ ghép các đối tượng cùng lớp.
+
+    Với average="macro" (mặc định):
+        Tính chỉ số P_c, R_c, F1_c riêng cho từng lớp rồi lấy trung bình
+        cộng đều qua các lớp xuất hiện trong dữ liệu (active classes).
+    Với average="micro":
+        Cộng dồn toàn bộ TP, FP, FN trên tất cả các lớp trước khi tính.
+
+    Confidence bị thiếu được xem là 1.0; mẫu số bằng 0 cho kết quả 0.0.
     """
+    if average not in ("macro", "micro"):
+        raise ValueError("average phải là 'macro' hoặc 'micro'.")
+
     predictions, targets = _prepare(
         preds, gts, num_classes, iou_threshold, conf_threshold
     )
-    result = {
+    result: dict[str, float] = {
         "mAP50-95": 0.0,
         "mAP50": 0.0,
         "mAP75": 0.0,
@@ -182,17 +195,66 @@ def compute_metrics(
         value = float(values[metric_key].item())
         result[output_key] = round(value, 4) if np.isfinite(value) and value >= 0 else 0.0
 
-    tp = fp = fn = 0
+    tp_per_class = np.zeros(num_classes, dtype=np.int64)
+    pred_counts = np.zeros(num_classes, dtype=np.int64)
+    gt_counts = np.zeros(num_classes, dtype=np.int64)
+
     for prediction, target in zip(predictions, targets):
         filtered = _filter_predictions(prediction, conf_threshold)
-        matched = len(_greedy_matches(filtered, target, iou_threshold, True))
-        tp += matched
-        fp += len(filtered[0]) - matched
-        fn += len(target[0]) - matched
+        if len(filtered[1]) > 0:
+            pred_counts += np.bincount(filtered[1], minlength=num_classes)
+        if len(target[1]) > 0:
+            gt_counts += np.bincount(target[1], minlength=num_classes)
 
-    precision = tp / (tp + fp) if tp + fp else 0.0
-    recall = tp / (tp + fn) if tp + fn else 0.0
-    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        matches = _greedy_matches(filtered, target, iou_threshold, True)
+        if len(matches) > 0:
+            matched_labels = np.fromiter(
+                (int(target[1][gt_index]) for gt_index, _ in matches),
+                dtype=np.int64,
+                count=len(matches),
+            )
+            tp_per_class += np.bincount(matched_labels, minlength=num_classes)
+
+    fp_per_class = pred_counts - tp_per_class
+    fn_per_class = gt_counts - tp_per_class
+    active = (gt_counts > 0) | (pred_counts > 0)
+
+    if not np.any(active):
+        return result
+
+    if average == "micro":
+        total_tp = int(tp_per_class.sum())
+        total_fp = int(fp_per_class.sum())
+        total_fn = int(fn_per_class.sum())
+
+        precision = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
+        recall = total_tp / (total_tp + total_fn) if (total_tp + total_fn) > 0 else 0.0
+        f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0.0
+    else:
+        p_c = np.divide(
+            tp_per_class,
+            tp_per_class + fp_per_class,
+            out=np.zeros(num_classes, dtype=np.float64),
+            where=(tp_per_class + fp_per_class) > 0,
+        )
+        r_c = np.divide(
+            tp_per_class,
+            tp_per_class + fn_per_class,
+            out=np.zeros(num_classes, dtype=np.float64),
+            where=(tp_per_class + fn_per_class) > 0,
+        )
+        denom_c = p_c + r_c
+        f1_c = np.divide(
+            2.0 * p_c * r_c,
+            denom_c,
+            out=np.zeros(num_classes, dtype=np.float64),
+            where=denom_c > 0.0,
+        )
+
+        precision = float(p_c[active].mean())
+        recall = float(r_c[active].mean())
+        f1 = float(f1_c[active].mean())
+
     result.update(
         precision=round(precision, 4),
         recall=round(recall, 4),
@@ -339,12 +401,16 @@ def compute_pr_curve(
     iou_threshold: float = 0.50,
     thresholds: list[float] | np.ndarray | None = None,
     default_conf: float = 0.25,
+    average: Literal["macro", "micro"] = "macro",
 ) -> dict:
-    """Tính PR/F1 micro theo confidence, dùng cùng matching với compute_metrics.
+    """Tính PR/F1 theo confidence (macro hoặc micro), dùng cùng matching với compute_metrics.
 
     Chỉ ghép lại khi tập dự đoán được giữ trong một ảnh thay đổi.
     PR-AUC dùng nội suy AP toàn điểm trên đường bao precision.
     """
+    if average not in ("macro", "micro"):
+        raise ValueError("average phải là 'macro' hoặc 'micro'.")
+
     predictions, targets = _prepare(
         preds, gts, num_classes, iou_threshold, 0.0
     )
@@ -372,7 +438,14 @@ def compute_pr_curve(
     unique_thresholds, inverse = np.unique(
         threshold_values, return_inverse=True
     )
-    totals = np.zeros((len(unique_thresholds), 3), dtype=np.int64)
+    num_thresh = len(unique_thresholds)
+    tp_per_thresh = np.zeros((num_thresh, num_classes), dtype=np.int64)
+    pred_counts_per_thresh = np.zeros((num_thresh, num_classes), dtype=np.int64)
+
+    total_gt = np.zeros(num_classes, dtype=np.int64)
+    for _, target in zip(predictions, targets):
+        if len(target[1]) > 0:
+            total_gt += np.bincount(target[1], minlength=num_classes)
 
     for prediction, target in zip(predictions, targets):
         sorted_scores = np.sort(prediction[2])
@@ -380,8 +453,8 @@ def compute_pr_curve(
             sorted_scores, unique_thresholds, side="left"
         )
         previous_count = -1
-        matched = 0
-        target_count = len(target[0])
+        matched_labels = np.array([], dtype=np.int64)
+        pred_labels = np.array([], dtype=np.int64)
 
         for index, count_value in enumerate(retained_counts):
             count = int(count_value)
@@ -390,34 +463,84 @@ def compute_pr_curve(
                 filtered = _filter_predictions(
                     prediction, float(unique_thresholds[index])
                 )
-                matched = len(
-                    _greedy_matches(
-                        filtered, target, iou_threshold, same_class=True
-                    )
+                pred_labels = filtered[1]
+                matches = _greedy_matches(
+                    filtered, target, iou_threshold, same_class=True
+                )
+                matched_labels = np.fromiter(
+                    (int(target[1][gt_index]) for gt_index, _ in matches),
+                    dtype=np.int64,
+                    count=len(matches),
                 )
                 previous_count = count
 
-            totals[index, 0] += matched
-            totals[index, 1] += count - matched
-            totals[index, 2] += target_count - matched
+            if len(matched_labels) > 0:
+                tp_per_thresh[index] += np.bincount(matched_labels, minlength=num_classes)
+            if len(pred_labels) > 0:
+                pred_counts_per_thresh[index] += np.bincount(pred_labels, minlength=num_classes)
 
-    counts = totals[inverse]
-    raw_precision: list[float] = []
-    raw_recall: list[float] = []
-    raw_f1: list[float] = []
+    tp_all = tp_per_thresh[inverse]
+    pred_all = pred_counts_per_thresh[inverse]
+    gt_all = np.tile(total_gt, (len(threshold_values), 1))
+    fp_all = pred_all - tp_all
+    fn_all = gt_all - tp_all
 
-    for tp_value, fp_value, fn_value in counts:
-        tp, fp, fn = int(tp_value), int(fp_value), int(fn_value)
-        precision = tp / (tp + fp) if tp + fp else 0.0
-        recall = tp / (tp + fn) if tp + fn else 0.0
-        f1 = (
-            2 * precision * recall / (precision + recall)
-            if precision + recall
-            else 0.0
+    total_tp = tp_all.sum(axis=1)
+    total_fp = fp_all.sum(axis=1)
+    total_fn = fn_all.sum(axis=1)
+
+    if average == "micro":
+        raw_precision = np.divide(
+            total_tp,
+            total_tp + total_fp,
+            out=np.zeros(len(threshold_values), dtype=np.float64),
+            where=(total_tp + total_fp) > 0,
         )
-        raw_precision.append(precision)
-        raw_recall.append(recall)
-        raw_f1.append(f1)
+        raw_recall = np.divide(
+            total_tp,
+            total_tp + total_fn,
+            out=np.zeros(len(threshold_values), dtype=np.float64),
+            where=(total_tp + total_fn) > 0,
+        )
+        denom = raw_precision + raw_recall
+        raw_f1 = np.divide(
+            2.0 * raw_precision * raw_recall,
+            denom,
+            out=np.zeros(len(threshold_values), dtype=np.float64),
+            where=denom > 0.0,
+        )
+    else:
+        active = (gt_all > 0) | (pred_all > 0)
+        p_c = np.divide(
+            tp_all,
+            tp_all + fp_all,
+            out=np.zeros_like(tp_all, dtype=np.float64),
+            where=(tp_all + fp_all) > 0,
+        )
+        r_c = np.divide(
+            tp_all,
+            tp_all + fn_all,
+            out=np.zeros_like(tp_all, dtype=np.float64),
+            where=(tp_all + fn_all) > 0,
+        )
+        denom_c = p_c + r_c
+        f1_c = np.divide(
+            2.0 * p_c * r_c,
+            denom_c,
+            out=np.zeros_like(p_c, dtype=np.float64),
+            where=denom_c > 0.0,
+        )
+
+        active_counts = active.sum(axis=1)
+        has_active = active_counts > 0
+
+        raw_precision = np.zeros(len(threshold_values), dtype=np.float64)
+        raw_recall = np.zeros(len(threshold_values), dtype=np.float64)
+        raw_f1 = np.zeros(len(threshold_values), dtype=np.float64)
+
+        raw_precision[has_active] = (p_c * active).sum(axis=1)[has_active] / active_counts[has_active]
+        raw_recall[has_active] = (r_c * active).sum(axis=1)[has_active] / active_counts[has_active]
+        raw_f1[has_active] = (f1_c * active).sum(axis=1)[has_active] / active_counts[has_active]
 
     maximum_f1 = max(raw_f1)
     best_index = max(
@@ -458,9 +581,9 @@ def compute_pr_curve(
         "precision": [round(value, 4) for value in raw_precision],
         "recall": [round(value, 4) for value in raw_recall],
         "f1": [round(value, 4) for value in raw_f1],
-        "tp": [int(value) for value in counts[:, 0]],
-        "fp": [int(value) for value in counts[:, 1]],
-        "fn": [int(value) for value in counts[:, 2]],
+        "tp": [int(value) for value in total_tp],
+        "fp": [int(value) for value in total_fp],
+        "fn": [int(value) for value in total_fn],
         "best_threshold": best_threshold,
         "best_precision": round(raw_precision[best_index], 4),
         "best_recall": round(raw_recall[best_index], 4),

@@ -6,17 +6,16 @@ Tài liệu mô tả chi tiết 2 quy trình cốt lõi thuộc giai đoạn chu
 
 ---
 
-## 1. Danh mục 90 Lớp Biển báo & Ngữ âm Cảnh báo (`configs/classes.csv`)
+## 1. Danh mục 83 Lớp Biển báo & Ngữ âm Cảnh báo (`configs/classes.csv`)
 
-Hệ thống quản lý thống nhất 90 lớp biển báo giao thông Việt Nam theo quy chuẩn **QCVN 41:2019/BGTVT**, được định nghĩa tại `configs/classes.csv` với 3 trường thông tin:
-- `id`: Mã lớp (0 - 89) sử dụng thống nhất cho cả YOLO và Faster R-CNN (Faster R-CNN tự động đánh số background = 90 ở head phân loại).
-- `name`: Tên tiếng Việt chính quy của biển báo (khớp `data/raw/classes_vie.txt`).
+Hệ thống quản lý thống nhất 83 lớp biển báo giao thông Việt Nam theo quy chuẩn **QCVN 41:2019/BGTVT** (bao gồm 82 lớp biển báo tiêu chuẩn và lớp 82: Biển báo khác - Other), được định nghĩa tại `configs/classes.csv` với 3 trường thông tin:
+- `id`: Mã lớp (0 - 82) sử dụng thống nhất cho cả YOLO và Faster R-CNN (Faster R-CNN tự động đánh số background = 83 ở head phân loại).
+- `name`: Tên tiếng Việt chính quy của biển báo.
 - `tts_text`: Chuỗi ngữ âm tiếng Việt tự nhiên dùng để đọc cảnh báo qua giọng nói (TTS engine: `gTTS` hoặc `pyttsx3`), ví dụ:
-  - Lớp 0: `"đường người đi bộ cắt ngang"`
-  - Lớp 2: `"cấm đi ngược chiều"`
-  - Lớp 10: `"cấm dừng và đỗ xe"`
-  - Lớp 38: `"tốc độ tối đa năm mươi ki lô mét một giờ"` (phiên âm dạng chữ để tránh bộ đọc phát âm sai số hoặc đơn vị tiếng Anh).
-  - Lớp 89: `"cấm ô tô rẽ phải và quay đầu"`
+  - Lớp 0: `"cấm đi ngược chiều"`
+  - Lớp 12: `"giới hạn tốc độ sáu mươi ki lô mét một giờ"`
+  - Lớp 23: `"cấm dừng, đỗ xe"`
+  - Lớp 82: `"biển báo khác"`
 
 ---
 
@@ -29,8 +28,8 @@ Module phân tích được thiết kế theo kiến trúc module hóa tại th�
 - `analysis/eda.py`: Router tự nhận diện cấu trúc thư mục, đồng thời cung cấp các hàm `class_distribution()`, `box_size_stats()`, `center_heatmap()` cho `notebooks/01_data_analysis.ipynb`.
 
 ### 2.1. Phân tích Dữ liệu Thô (RAW Dataset - 8 Biểu đồ)
-Dữ liệu thô gồm **10.231 ảnh** với **20.114 bounding box** trên 90 lớp biển báo. Phân tích rút ra các đặc tính quan trọng:
-1. **01_class_distribution.png**: Biểu đồ thanh ngang hiển thị đầy đủ cả 90 lớp biển báo (không gộp nhóm "Khác"), thể hiện phân bố mất cân bằng (Long-tail distribution). Biểu đồ sử dụng thang đo đối xứng `symlog` để trực quan hóa rõ cả lớp đa số và lớp cực hiếm.
+Dữ liệu thô gồm **10.231 ảnh** với **19.939 bounding box** trên 83 lớp biển báo (0–82). Phân tích rút ra các đặc tính quan trọng:
+1. **01_class_distribution.png**: Biểu đồ thanh ngang hiển thị đầy đủ cả 83 lớp biển báo (bao gồm lớp Biển báo khác - Other), thể hiện phân bố mất cân bằng (Long-tail distribution). Biểu đồ sử dụng thang đo đối xứng `symlog` để trực quan hóa rõ cả lớp đa số và lớp cực hiếm.
 2. **02_boxes_per_image.png**: Đa số ảnh chứa từ 1 đến 3 biển báo, một số khung hình chứa tới 10-15 biển báo.
 3. **03_box_dimensions.png**: Kích thước box chiếm tỉ lệ nhỏ so với toàn khung hình (trung bình dưới 5% diện tích ảnh). Đa số biển báo thuộc nhóm Small Objects ($< 32 \times 32\text{px}$) và Medium Objects ($32^2 - 96^2\text{px}$).
 4. **04_box_center_heatmap.png**: Mật độ vị trí tâm box tập trung lệch mạnh về nửa bên phải và phần trên của khung hình, phù hợp với thực tế lắp đặt biển báo giao thông tại Việt Nam (lề đường bên phải và giá long môn).
@@ -74,7 +73,7 @@ flowchart TD
 
 ### Bước 2: Gom cụm bằng Difference Hash 1024-bit
 - Ánh xạ mỗi ảnh thành vector nhị phân 1.024-bit ($32 \times 32$).
-- Áp dụng thuật toán gom cụm đồ thị với ngưỡng khoảng cách Hamming $\le 150$.
+- Áp dụng thuật toán gom cụm đồ thị với ngưỡng khoảng cách Hamming $\le 100$.
 - Toàn bộ các ảnh thuộc cùng chuỗi video liên tiếp được gom thành từng cụm bối cảnh độc lập.
 
 ### Bước 3: Phân chia Cụm Bảo tồn Lớp (Cluster Splitting & Class Preservation)
@@ -93,7 +92,7 @@ flowchart TD
 - Các lớp có $\ge 100$ bounding box thật được giữ nguyên, không áp dụng tăng cường ngoại tuyến.
 - **Giới hạn tối đa (Cap)**: Mỗi lớp thiểu số chỉ được sinh tối đa **10 ảnh mới** (`max_augmented_per_class = 10`), tránh làm lệch phân phối tự nhiên.
 - Kỹ thuật sinh ảnh (`transform_and_letterbox_crop`): Cắt an toàn (`get_safe_crop_bounds`), co dãn zoom ($0.85 - 1.25\times$), chỉnh sáng nhẹ, không làm mờ, không xoay (để giữ nguyên ngữ nghĩa biển báo).
-- **Cơ chế chống rò rỉ chủ động**: Tính dHash của ảnh sinh mới; nếu khoảng cách Hamming đến bất kỳ ảnh nào trong tập Val hoặc Test $\le 150$, ảnh ứng viên bị **từ chối ngay lập tức**.
+- **Cơ chế chống rò rỉ chủ động**: Tính dHash của ảnh sinh mới; nếu khoảng cách Hamming đến bất kỳ ảnh nào trong tập Val hoặc Test $\le 100$, ảnh ứng viên bị **từ chối ngay lập tức**.
 
 ### Bước 5: Letterbox 640x640 (Pad màu đen 0)
 - Đưa toàn bộ ảnh về kích thước chuẩn $640 \times 640$ mà không làm méo tỉ lệ hình học biển báo:
@@ -103,9 +102,9 @@ flowchart TD
 
 ### Bước 6: Đối soát sau Resize & Dồn tập Triệt tiêu Rò rỉ
 - Sau khi letterbox, augment và nén JPEG, hệ thống tính lại dHash toàn bộ ảnh đầu ra (loại bỏ viền pad để đánh giá đúng nội dung).
-- Thuật toán duyệt đồ thị rò rỉ (ngưỡng Hamming $\le 150$):
-  - Nếu ảnh trong Val hoặc Test có khoảng cách Hamming $\le 150$ với Train $\rightarrow$ **Dồn về Train**.
-  - Nếu ảnh trong Test có khoảng cách $\le 150$ với Val $\rightarrow$ **Dồn về Val**.
+- Thuật toán duyệt đồ thị rò rỉ (ngưỡng Hamming $\le 100$):
+  - Nếu ảnh trong Val hoặc Test có khoảng cách Hamming $\le 100$ với Train $\rightarrow$ **Dồn về Train**.
+  - Nếu ảnh trong Test có khoảng cách $\le 100$ với Val $\rightarrow$ **Dồn về Val**.
 - Kết quả cuối cùng: **0 cặp rò rỉ dữ liệu giữa tất cả các tập (100% Sạch - 0.00% Data Leakage)**.
 
 ---
@@ -114,19 +113,20 @@ flowchart TD
 
 | Tập dữ liệu | Số lượng ảnh | Tỉ lệ ảnh | Số lượng Box | Tỉ lệ Box | Số lớp xuất hiện |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Train** | 6.139 | 60.0% | 11.719 | 58.3% | **90 / 90** (100%) |
-| **Val** | 2.046 | 20.0% | 4.017 | 20.0% | **90 / 90** (100%) |
-| **Test** | 2.046 | 20.0% | 4.378 | 21.8% | **90 / 90** (100%) |
-| **Tổng cộng** | **10.231** | **100%** | **20.114** | **100%** | **90 / 90** (100%) |
+| **Train (`data/raw`)** | 8.175 | 79.9% | 15.832 | 79.4% | **83 / 83** (100%) |
+| **Val (`data/raw`)** | 1.028 | 10.05% | 2.092 | 10.5% | **83 / 83** (100%) |
+| **Test (`data/raw`)** | 1.028 | 10.05% | 2.015 | 10.1% | **83 / 83** (100%) |
+| **Tổng cộng (`data/raw`)** | **10.231** | **100%** | **19.939** | **100%** | **83 / 83** (100%) |
+| **Cân bằng (`data/raw_balanced`)** | **6.307** | **61.6%** | **11.251** | **—** | **83 / 83** (100%) |
 
-- **Cấu hình YOLO (`data/processed/data.yaml`)**:
+- **Cấu hình YOLO (`data/raw_balanced/data.yaml`)**:
   ```yaml
-  path: E:/BACHKHOA/25_DA_TONG_HOP/TSD-Voice-Alert/TSD-Voice-Alert/data/processed
+  path: E:/BACHKHOA/25_DA_TONG_HOP/TSD-Voice-Alert/raw_balanced
   train: images/train
   val: images/val
   test: images/test
-  nc: 90
-  names: {0: "Đường người đi bộ cắt ngang", 1: "Đường giao nhau (ngã ba bên phải)", ...}
+  nc: 83
+  names: {0: "Cấm đi ngược chiều", 1: "Đi về bên phải", ..., 82: "Biển báo khác"}
   ```
 - **Metadata (`data/processed/meta.json`)**: Lưu vết số lượng ảnh, số box, tham số hạt giống (`seed: 42`), kích thước ảnh (`image_size: 640`), cấu hình pad (`pad_value: 0`), và tỉ lệ rò rỉ (`leakage_rate: 0.0`).
 

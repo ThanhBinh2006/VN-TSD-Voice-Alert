@@ -406,12 +406,17 @@ def test_metrics_greedy_one_to_one_and_confidence() -> None:
     targets = [[detection(a), detection(b), detection(c)]]
     result = metrics.compute_metrics(predictions, targets, 3)
 
-    assert result["precision"] == pytest.approx(0.3333)
-    assert result["recall"] == pytest.approx(0.3333)
-    assert result["f1"] == pytest.approx(0.3333)
+    assert result["precision"] == pytest.approx(0.25)
+    assert result["recall"] == pytest.approx(0.1667, abs=1e-4)
+    assert result["f1"] == pytest.approx(0.20)
     assert result["mAP50-95"] == 0.5
     assert result["mAP50"] == 0.75
     assert len(FakeMAP.updates[-1][0][0]["scores"]) == 4
+
+    micro_result = metrics.compute_metrics(predictions, targets, 3, average="micro")
+    assert micro_result["precision"] == pytest.approx(0.3333)
+    assert micro_result["recall"] == pytest.approx(0.3333)
+    assert micro_result["f1"] == pytest.approx(0.3333)
 
     boundary = metrics.compute_metrics(
         [[detection(a, confidence=0.25)]], [[detection(a)]], 3

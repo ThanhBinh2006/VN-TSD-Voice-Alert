@@ -225,7 +225,7 @@ def augment_minority_classes(
     pad_value: int = 114,
     max_augmented_per_class: int | None = 10,
     seed: int = 42,
-    hamming_thresh: int = 150,
+    hamming_thresh: int = 100,
     aug_blur: bool = True,
 ) -> dict[str, Any]:
     """Cân bằng dữ liệu cho các lớp trong tập Train, không xoay.

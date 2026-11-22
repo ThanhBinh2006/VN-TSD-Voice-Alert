@@ -227,7 +227,7 @@ def split_samples(
     ratios: dict,
     seed: int = 42,
     hash_size: int = 32,
-    hamming_thresh: int = 150,
+    hamming_thresh: int = 100,
     min_box_px: int = 8,
     image_size: int = 640,
     blur_threshold: float = 50.0,
@@ -451,7 +451,7 @@ def _filter_tiny_boxes(
 
 def _consolidate_post_resize_leakage(
     out_root: Path,
-    hamming_thresh: int = 150,
+    hamming_thresh: int = 100,
     hash_size: int = 32,
 ) -> dict[str, Any]:
     """Dồn thành phần tương đồng dHash theo ưu tiên train, val, test.
@@ -648,7 +648,7 @@ def run_preprocess(
     )
     hash_size = int(cfg.get("split", {}).get("hash_size", 32))
     hamming_thresh = int(
-        cfg.get("split", {}).get("hamming_threshold", 150)
+        cfg.get("split", {}).get("hamming_threshold", 100)
     )
     augment_minority = True
     split_names = ("train", "val", "test")

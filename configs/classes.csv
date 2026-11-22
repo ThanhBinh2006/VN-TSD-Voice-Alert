@@ -81,11 +81,4 @@ id,name,tts_text
 79,Khu dân cư,khu dân cư
 80,Khu ít dân cư,khu ít dân cư
 81,Đường trơn,đường trơn
-82,Đường giao nhau (ngã ba bên phải),đường giao nhau ngã ba bên phải
-83,Kiểm tra,kiểm tra
-84,Chỉ dành cho xe máy*,chỉ dành cho xe máy
-85,Xe tải và xe công*,xe tải và xe công
-86,Chỉ dành cho xe tải*,chỉ dành cho xe tải
-87,Cấm xe sơ-mi rơ-moóc,cấm xe sơ mi rơ moóc
-88,Đường giao nhau (ngã ba bên trái),đường giao nhau ngã ba bên trái
-89,order,biển báo khác
+82,Biển báo khác,biển báo khác

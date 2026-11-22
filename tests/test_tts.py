@@ -127,9 +127,9 @@ def test_build_speech_text_all_real_classes_include_position(
     position: str,
     position_text: str,
 ) -> None:
-    """Kiểm tra toàn bộ 90 lớp thật ở cả ba vị trí với cấu hình YAML thật."""
-    assert len(real_classes) == 90
-    assert set(real_classes) == set(range(90))
+    """Kiểm tra toàn bộ 83 lớp thật ở cả ba vị trí với cấu hình YAML thật."""
+    assert len(real_classes) == 83
+    assert set(real_classes) == set(range(83))
 
     for class_id, info in real_classes.items():
         text = build_speech_text(

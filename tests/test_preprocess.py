@@ -700,7 +700,7 @@ def test_run_preprocess_existing_splits_no_blur_dhash_consolidation(
         },
         "split": {
             "hash_size": 32,
-            "hamming_threshold": 150,
+            "hamming_threshold": 100,
         },
     }
 

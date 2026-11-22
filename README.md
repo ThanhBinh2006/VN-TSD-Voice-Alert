@@ -70,11 +70,11 @@ TSD-Voice-Alert/
 │   ├── static/                      # CSS, JS, fonts
 │   └── templates/index.html         # Giao diện người dùng
 ├── configs/
-│   ├── classes.csv                  # 90 lớp biển báo Việt Nam (id, name, tts_text)
+│   ├── classes.csv                  # 83 lớp biển báo Việt Nam (id, name, tts_text)
 │   ├── shared.yaml                  # Cấu hình BẤT BIẾN dùng chung cho cả hai mô hình
 │   ├── pipelines/
-│   │   ├── yolo.yaml                # Kế thừa shared.yaml; cấu hình YOLO26m + Sweep
-│   │   └── faster_rcnn.yaml         # Kế thừa shared.yaml; cấu hình Faster R-CNN + Sweep
+│   │   ├── yolo.yaml                # Kế thừa shared.yaml; cấu hình YOLO26m
+│   │   └── faster_rcnn.yaml         # Kế thừa shared.yaml; cấu hình Faster R-CNN
 │   └── runtime/
 │       ├── local.yaml               # Thiết bị, số GPU, workers cho máy cá nhân
 │       └── kaggle.yaml              # Cấu hình 2× T4 GPU & đường dẫn /kaggle/...
@@ -89,15 +89,15 @@ TSD-Voice-Alert/
 │   ├── 00_kaggle_train.ipynb        # Pipeline tự động chạy toàn bộ trên Kaggle
 │   ├── 01_data_analysis.ipynb       # EDA tương tác
 │   ├── 02_preprocess_offline.ipynb  # Tiền xử lý offline & lưu Kaggle dataset cache
-│   ├── 03_train_faster_rcnn.ipynb   # Train / Sweep / Eval Faster R-CNN
-│   ├── 04_train_yolo.ipynb          # Train / Sweep / Eval YOLO26m
+│   ├── 03_train_faster_rcnn.ipynb   # Train / Eval Faster R-CNN
+│   ├── 04_train_yolo.ipynb          # Train / Eval YOLO26m
 │   └── 05_demo_pipeline.ipynb       # Demo end-to-end & đối chiếu 2 mô hình
 ├── tests/                           # Bộ kiểm thử tự động (pytest)
 ├── tools/
+│   ├── dataset_viewer_gui.py        # GUI duyệt xem ảnh & bounding box theo class
 │   ├── common.py                    # Parse tham số CLI dùng chung
 │   ├── run_preprocess.py            # CLI tiền xử lý offline
 │   ├── run_train.py                 # CLI huấn luyện
-│   ├── run_sweep.py                 # CLI chạy W&B Sweep
 │   ├── run_eval.py                  # CLI đánh giá tập Test
 │   ├── run_pipeline.py              # CLI xử lý ảnh/video end-to-end
 │   ├── pack_outputs.py              # Đóng gói thư mục run thành run.zip
@@ -127,10 +127,10 @@ TSD-Voice-Alert/
 
 ## 3. Dữ liệu & Tiền xử lý
 
-- **Nguồn dữ liệu**: Bộ dữ liệu biển báo giao thông Việt Nam gồm **90 lớp** theo chuẩn QCVN 41:2019/BGTVT trong [`configs/classes.csv`](configs/classes.csv).
+- **Nguồn dữ liệu**: Bộ dữ liệu biển báo giao thông Việt Nam gồm **83 lớp (0–82)** theo chuẩn QCVN 41:2019/BGTVT trong [`configs/classes.csv`](configs/classes.csv) (bao gồm đầy đủ biển báo tiêu chuẩn và lớp Biển báo khác - Other).
 - **Tiền xử lý Offline 6 bước** ([`ts_alert/data/preprocess_offline.py`](ts_alert/data/preprocess_offline.py), chi tiết tại [`docs/DATA_ANALYSIS_AND_PREPROCESSING.md`](docs/DATA_ANALYSIS_AND_PREPROCESSING.md)):
   1. Lọc bỏ bounding box quá nhỏ (`< 8px` trên canvas `640×640`).
-  2. Gom cụm bối cảnh ảnh chuỗi video bằng **dHash 1024-bit** (`Hamming <= 150`).
+  2. Gom cụm bối cảnh ảnh chuỗi video bằng **dHash 1024-bit** (`Hamming <= 100`).
   3. Chia cụm `Train / Val / Test` bảo đảm đầy đủ các lớp có mặt trong Train và cân bằng ảnh mờ/tối (mục tiêu 60% Train, 20% Val, 20% Test).
   4. Tăng cường có kiểm soát cho các lớp thiểu số trong Train (tối đa `10` ảnh sinh mới/lớp, từ chối ảnh nếu dHash trùng cụm Val/Test).
   5. Chuẩn hóa **letterbox `640×640`** (pad màu đen `pad_value: 0`) và cập nhật tọa độ nhãn YOLO.
@@ -138,10 +138,11 @@ TSD-Voice-Alert/
 
 | Tập dữ liệu | Số ảnh | Tỉ lệ | Số bounding box | Lớp xuất hiện | Ghi chú |
 |---|---:|---:|---:|:---:|---|
-| **Train (`data/raw`)** | 6.139 | 60.0% | 11.719 | **90 / 90** | Đầy đủ 90 lớp biển báo |
-| **Val (`data/raw`)** | 2.046 | 20.0% | 4.017 | **90 / 90** | Đầy đủ 90 lớp biển báo |
-| **Test (`data/raw`)** | 2.046 | 20.0% | 4.378 | **90 / 90** | Đầy đủ 90 lớp biển báo |
-| **Tổng cộng (`data/raw`)** | **10.231** | **100.0%** | **20.114** | **90 / 90** | Cố định presplit dùng chung cho cả YOLO26m & Faster R-CNN |
+| **Train (`data/raw`)** | 8.175 | 79.9% | 15.832 | **83 / 83** | Đầy đủ 83 lớp biển báo |
+| **Val (`data/raw`)** | 1.028 | 10.05% | 2.092 | **83 / 83** | Đầy đủ 83 lớp biển báo |
+| **Test (`data/raw`)** | 1.028 | 10.05% | 2.015 | **83 / 83** | Đầy đủ 83 lớp biển báo |
+| **Tổng cộng (`data/raw`)** | **10.231** | **100.0%** | **19.939** | **83 / 83** | Tập gốc chuẩn hóa có Class 82 tách biệt |
+| **Đã cân bằng (`data/raw_balanced`)** | **6.307** | **61.6%** | **11.251** | **83 / 83** | Cân bằng phân phối, bảo toàn 100% lớp hiếm |
 
 - **Tiền xử lý Online** ([`ts_alert/data/preprocess_online.py`](ts_alert/data/preprocess_online.py)): Mặc định **TẮT** (`online_preprocess.enabled: false`) để so sánh công bằng hai mô hình trên tập dữ liệu offline chuẩn. Khi bật (`--online` hoặc `ONLINE = True`):
   - **Cả 2 pipeline**: hỗ trợ biến đổi màu HSV (`hsv_h`, `hsv_s`, `hsv_v`), lật ngang (`hflip`, mặc định `false` do biển báo nhạy hướng) và **che khuất một phần góc/cạnh box** (`occlusion_p`, `occlusion_ratio`).
