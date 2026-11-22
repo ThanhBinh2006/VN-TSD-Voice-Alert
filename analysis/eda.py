@@ -2,7 +2,7 @@
 
 Tự động nhận diện định dạng dữ liệu (RAW hay PROCESSED) và chuyển tiếp tới module chuyên trách:
   - analysis.eda_raw: Chuyên phân tích tập thô (8 biểu đồ chuẩn, Figure 01 - 08)
-  - analysis.eda_processed: Chuyên phân tích tập sau tiền xử lý (9 biểu đồ chuẩn, Figure 01 - 09)
+  - analysis.eda_processed: Chuyên phân tích tập sau tiền xử lý (10 biểu đồ chuẩn, Figure 01 - 10)
 
 Đồng thời tương thích hoàn toàn với notebook 01_data_analysis.ipynb thông qua các hàm:
   - class_distribution(data_root)

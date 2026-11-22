@@ -102,6 +102,84 @@ class FasterRCNNDetector(BaseDetector):
                 "cpu_profile": getattr(self, "_cpu_profile", None),
             }
 
+    def _ensure_candidate_hook(self) -> None:
+        """Đăng ký hook postprocess_detections trên roi_heads để trích xuất Top-3 candidate."""
+        roi_heads = getattr(self.model, "roi_heads", None)
+        if roi_heads is None or getattr(roi_heads, "_context_candidate_hooked", False):
+            return
+
+        orig_postprocess = getattr(roi_heads, "postprocess_detections", None)
+        if not callable(orig_postprocess):
+            return
+
+        def _hooked_postprocess(class_logits, box_regression, proposals, image_shapes):
+            try:
+                import torch
+                from torchvision.ops import boxes as box_ops
+
+                device = class_logits.device
+                num_classes = class_logits.shape[-1]
+                num_fg = num_classes - 1
+                boxes_per_image = [b.shape[0] for b in proposals]
+                pred_boxes = roi_heads.box_coder.decode(box_regression, proposals)
+                pred_scores = torch.softmax(class_logits, -1)
+
+                all_boxes, all_scores, all_labels = [], [], []
+                all_candidates = []
+                for boxes, scores, image_shape in zip(
+                    pred_boxes.split(boxes_per_image, 0),
+                    pred_scores.split(boxes_per_image, 0),
+                    image_shapes,
+                ):
+                    boxes = box_ops.clip_boxes_to_image(boxes, image_shape)
+                    labels = (
+                        torch.arange(num_classes, device=device)
+                        .view(1, -1)
+                        .expand_as(scores)
+                    )
+                    fg_scores_matrix = scores[:, 1:]
+                    boxes = boxes[:, 1:].reshape(-1, 4)
+                    scores = fg_scores_matrix.reshape(-1)
+                    labels = labels[:, 1:].reshape(-1)
+
+                    inds = torch.where(scores > roi_heads.score_thresh)[0]
+                    boxes, scores, labels = boxes[inds], scores[inds], labels[inds]
+                    keep = box_ops.remove_small_boxes(boxes, min_size=1e-2)
+                    boxes, scores, labels = boxes[keep], scores[keep], labels[keep]
+                    inds = inds[keep]
+
+                    keep2 = box_ops.batched_nms(
+                        boxes, scores, labels, roi_heads.nms_thresh
+                    )
+                    keep2 = keep2[: roi_heads.detections_per_img]
+                    boxes, scores, labels = boxes[keep2], scores[keep2], labels[keep2]
+                    final_inds = inds[keep2]
+
+                    prop_idxs = final_inds // num_fg
+                    cands_per_img = []
+                    for p in prop_idxs:
+                        p_scores = fg_scores_matrix[p]
+                        topk_vals, topk_cls = p_scores.topk(min(3, num_fg))
+                        cands_per_img.append(
+                            list(zip(topk_cls.tolist(), topk_vals.tolist()))
+                        )
+
+                    all_boxes.append(boxes)
+                    all_scores.append(scores)
+                    all_labels.append(labels)
+                    all_candidates.append(cands_per_img)
+
+                roi_heads._last_candidates = all_candidates
+                return all_boxes, all_scores, all_labels
+            except Exception:
+                roi_heads._last_candidates = None
+                return orig_postprocess(
+                    class_logits, box_regression, proposals, image_shapes
+                )
+
+        roi_heads.postprocess_detections = _hooked_postprocess
+        roi_heads._context_candidate_hooked = True
+
     def predict(
         self,
         frame: NDArray[np.uint8] | None,
@@ -141,6 +219,7 @@ class FasterRCNNDetector(BaseDetector):
         tensor = torch.from_numpy(rgb).permute(2, 0, 1).to(self.device)
 
         with self._guard(), torch.inference_mode():
+            self._ensure_candidate_hook()
             roi_heads = None
             original_score_thresh: float | None = None
             if hasattr(self.model, "roi_heads") and hasattr(
@@ -170,19 +249,60 @@ class FasterRCNNDetector(BaseDetector):
             scores = prediction["scores"][keep].cpu().tolist()
             labels = prediction["labels"][keep].cpu().tolist()
 
+        raw_candidates_list = (
+            getattr(roi_heads, "_last_candidates", None)
+            if roi_heads is not None
+            else None
+        )
+        img_candidates = (
+            raw_candidates_list[0]
+            if (raw_candidates_list and len(raw_candidates_list) > 0)
+            else None
+        )
+
         detections: list[Detection] = []
-        for box, confidence, label in zip(boxes, scores, labels):
+        for i, (box, confidence, label) in enumerate(zip(boxes, scores, labels)):
             class_id = int(label) - 1
+            lbl_str = str(
+                self.classes.get(class_id, {}).get(
+                    "name", f"Class_{class_id}"
+                )
+            )
+
+            candidates: list[dict[str, Any]] | None = None
+            if img_candidates is not None and i < len(img_candidates):
+                try:
+                    candidates = [
+                        {
+                            "class_id": int(cid),
+                            "label": str(
+                                self.classes.get(int(cid), {}).get(
+                                    "name", f"Class_{int(cid)}"
+                                )
+                            ),
+                            "confidence": float(val),
+                        }
+                        for cid, val in img_candidates[i]
+                    ]
+                except Exception:
+                    candidates = None
+
+            if not candidates:
+                candidates = [
+                    {
+                        "class_id": class_id,
+                        "label": lbl_str,
+                        "confidence": float(confidence),
+                    }
+                ]
+
             detections.append(
                 {
                     "bbox": [float(coordinate) for coordinate in box],
-                    "label": str(
-                        self.classes.get(class_id, {}).get(
-                            "name", f"Class_{class_id}"
-                        )
-                    ),
+                    "label": lbl_str,
                     "class_id": class_id,
                     "confidence": float(confidence),
+                    "candidates": candidates,
                 }
             )
 

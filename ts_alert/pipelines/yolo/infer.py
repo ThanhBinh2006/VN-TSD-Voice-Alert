@@ -92,6 +92,40 @@ class YoloDetector(BaseDetector):
                 "fused": fused,
             }
 
+    def _ensure_candidate_hook(self) -> None:
+        """Đăng ký hook postprocess trên predictor để trích xuất Top-3 candidate."""
+        predictor = getattr(self.model, "predictor", None)
+        if predictor is None or getattr(predictor, "_context_candidate_hooked", False):
+            return
+
+        orig_postprocess = getattr(predictor, "postprocess", None)
+        if not callable(orig_postprocess):
+            return
+
+        def _hooked_postprocess(preds, img, orig_imgs, **kwargs):
+            try:
+                from ultralytics.utils import nms
+
+                raw = preds if not isinstance(preds, (list, tuple)) else preds[0]
+                _, keepi = nms.non_max_suppression(
+                    preds,
+                    predictor.args.conf,
+                    kwargs.get("iou", predictor.args.iou),
+                    predictor.args.classes,
+                    predictor.args.agnostic_nms,
+                    max_det=predictor.args.max_det,
+                    return_idxs=True,
+                )
+                predictor._last_keepi = keepi
+                predictor._last_raw = raw
+            except Exception:
+                predictor._last_keepi = None
+                predictor._last_raw = None
+            return orig_postprocess(preds, img, orig_imgs, **kwargs)
+
+        predictor.postprocess = _hooked_postprocess
+        predictor._context_candidate_hooked = True
+
     def predict(
         self,
         frame: NDArray[np.uint8] | None,
@@ -133,6 +167,7 @@ class YoloDetector(BaseDetector):
                 raise ValueError("img_size phải là số nguyên dương.")
 
         with self._guard():
+            self._ensure_candidate_hook()
             results = self.model.predict(
                 source=frame,
                 conf=threshold,
@@ -140,27 +175,71 @@ class YoloDetector(BaseDetector):
                 imgsz=self.img_size if img_size is None else int(img_size),
                 verbose=False,
             )
+            self._ensure_candidate_hook()
 
             detections: list[Detection] = []
+            predictor = getattr(self.model, "predictor", None)
+            raw_tensor = getattr(predictor, "_last_raw", None)
+            keepi = getattr(predictor, "_last_keepi", None)
+
             for result in results:
                 if result.boxes is None:
                     continue
 
-                for box in result.boxes:
+                for i, box in enumerate(result.boxes):
                     class_id = int(box.cls[0].item())
                     confidence = float(box.conf[0].item())
                     bbox = [float(value) for value in box.xyxy[0].tolist()]
+                    label = str(
+                        self.classes.get(class_id, {}).get(
+                            "name", f"Class_{class_id}"
+                        )
+                    )
+
+                    candidates: list[dict[str, Any]] | None = None
+                    if (
+                        raw_tensor is not None
+                        and keepi is not None
+                        and len(keepi) > 0
+                        and keepi[0] is not None
+                        and i < len(keepi[0])
+                    ):
+                        try:
+                            anchor_idx = keepi[0][i]
+                            scores = raw_tensor[0, 4:, anchor_idx]
+                            k = min(3, scores.shape[-1])
+                            topk_vals, topk_cls = scores.topk(k)
+                            candidates = [
+                                {
+                                    "class_id": int(cid.item()),
+                                    "label": str(
+                                        self.classes.get(int(cid.item()), {}).get(
+                                            "name", f"Class_{int(cid.item())}"
+                                        )
+                                    ),
+                                    "confidence": float(val.item()),
+                                }
+                                for cid, val in zip(topk_cls, topk_vals)
+                            ]
+                        except Exception:
+                            candidates = None
+
+                    if not candidates:
+                        candidates = [
+                            {
+                                "class_id": class_id,
+                                "label": label,
+                                "confidence": confidence,
+                            }
+                        ]
 
                     detections.append(
                         {
                             "bbox": bbox,
-                            "label": str(
-                                self.classes.get(class_id, {}).get(
-                                    "name", f"Class_{class_id}"
-                                )
-                            ),
+                            "label": label,
                             "class_id": class_id,
                             "confidence": confidence,
+                            "candidates": candidates,
                         }
                     )
 

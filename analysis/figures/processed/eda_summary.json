@@ -10735,9 +10735,91 @@
     "leak_pairs": []
   },
   "quality": {
-    "samples_analyzed": 999,
-    "mean_brightness": 81.92,
-    "median_sharpness": 717.12,
-    "blur_pct": 5.71
+    "samples_analyzed": 600,
+    "mean_brightness": 81.34,
+    "median_sharpness": 703.16,
+    "blur_pct": 5.5
+  },
+  "context": {
+    "num_train_images": 8945,
+    "bbox_count_distribution": {
+      "1": 4615,
+      "2": 2428,
+      "3": 933,
+      "4": 441,
+      "5+": 372
+    },
+    "top_pairs": [
+      {
+        "class_1": 23,
+        "class_2": 37,
+        "count": 345,
+        "class_1_name": "Cấm dừng, đỗ xe",
+        "class_2_name": "Cấm xe hai và ba bánh"
+      },
+      {
+        "class_1": 0,
+        "class_2": 1,
+        "count": 232,
+        "class_1_name": "Cấm đi ngược chiều",
+        "class_2_name": "Đi về bên phải"
+      },
+      {
+        "class_1": 12,
+        "class_2": 41,
+        "count": 179,
+        "class_1_name": "Giới hạn tốc độ 60km/h",
+        "class_2_name": "Giới hạn tốc độ 80km/h"
+      },
+      {
+        "class_1": 12,
+        "class_2": 23,
+        "count": 173,
+        "class_1_name": "Giới hạn tốc độ 60km/h",
+        "class_2_name": "Cấm dừng, đỗ xe"
+      },
+      {
+        "class_1": 23,
+        "class_2": 24,
+        "count": 167,
+        "class_1_name": "Cấm dừng, đỗ xe",
+        "class_2_name": "Cấm đỗ xe"
+      },
+      {
+        "class_1": 15,
+        "class_2": 23,
+        "count": 150,
+        "class_1_name": "Biển Cấm Hạn chế chiều cao",
+        "class_2_name": "Cấm dừng, đỗ xe"
+      },
+      {
+        "class_1": 24,
+        "class_2": 51,
+        "count": 136,
+        "class_1_name": "Cấm đỗ xe",
+        "class_2_name": "Đường một chiều"
+      },
+      {
+        "class_1": 4,
+        "class_2": 24,
+        "count": 119,
+        "class_1_name": "Cấm xe tải",
+        "class_2_name": "Cấm đỗ xe"
+      },
+      {
+        "class_1": 21,
+        "class_2": 29,
+        "count": 117,
+        "class_1_name": "Cấm quay đầu và rẽ phải",
+        "class_2_name": "Giao nhau với đường không ưu tiên"
+      },
+      {
+        "class_1": 14,
+        "class_2": 23,
+        "count": 109,
+        "class_1_name": "Biển phân làn",
+        "class_2_name": "Cấm dừng, đỗ xe"
+      }
+    ]
   }
 }

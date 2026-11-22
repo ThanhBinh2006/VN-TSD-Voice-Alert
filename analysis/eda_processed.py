@@ -1,6 +1,6 @@
 """Phân tích khám phá dữ liệu (EDA) chuyên biệt cho tập dữ liệu sau tiền xử lý (data/processed).
 
-Xuất chuẩn 9 biểu đồ lưu tại analysis/figures/processed/:
+Xuất chuẩn 10 biểu đồ lưu tại analysis/figures/processed/:
   01_class_distribution: Phân bố toàn bộ các lớp trên 3 subplot (Train Real vs Aug, Val, Test) với trục Y symlog
   02_boxes_per_image: Phân bố số lượng box trên mỗi ảnh sau letterbox
   03_box_dimensions: Kích thước box (chiều rộng vs chiều cao và MS-COCO scale trên canvas 640x640)
@@ -10,6 +10,7 @@ Xuất chuẩn 9 biểu đồ lưu tại analysis/figures/processed/:
   07_data_leakage: Ma trận trùng lặp và khoảng cách Hamming dHash (<=100)
   08_brightness_sharpness: Đánh giá quang học độ sáng & độ nét phân tách từng tập (layout 3x3)
   09_sample_labels: Demo 9 ảnh mẫu sau tiền xử lý kèm bounding box
+  10_context_cooccurrence: Ma trận đồng xuất hiện và tương quan ngữ cảnh (Train gốc trước augmentation)
 File dữ liệu tổng hợp: analysis/figures/processed/eda_summary.json
 """
 from __future__ import annotations
@@ -40,6 +41,11 @@ from analysis.helpers.split_metrics import plot_images_per_split
 from analysis.helpers.leakage import check_data_leakage, plot_data_leakage
 from analysis.helpers.quality import analyze_and_plot_brightness_sharpness_processed
 from analysis.helpers.sample_visualizer import plot_sample_labeled_images
+from ts_alert.data.helpers.context import (
+    compute_cooccurrence_matrix,
+    plot_cooccurrence_heatmap,
+    save_context_artifacts,
+)
 
 
 def analyze_processed_dataset(
@@ -157,11 +163,56 @@ def analyze_processed_dataset(
     print(f"\n[EDA Processed] 09 Demo {num_samples} ảnh mẫu kèm label...")
     plot_sample_labeled_images(data_root, all_boxes, classes, target_dir, num_samples=num_samples, seed=seed, tag="processed", fig_num=9)
 
+    # 10. Context Co-occurrence Matrix & Heatmap
+    print("\n[EDA Processed] 10 Ma trận đồng xuất hiện và tương quan ngữ cảnh (Train gốc)...")
+    train_stems_to_classes: dict[str, list[int]] = {}
+    for b in all_boxes:
+        if b.get("split") == "train" and not b.get("is_augmented", False):
+            stem = b["stem"]
+            if stem not in train_stems_to_classes:
+                train_stems_to_classes[stem] = []
+            train_stems_to_classes[stem].append(b["class_id"])
+
+    for stem in split_stems.get("train", []):
+        if "_aug" not in stem and stem not in train_stems_to_classes:
+            train_stems_to_classes[stem] = []
+
+    num_classes = len(classes)
+    class_names = [
+        classes[i] if isinstance(classes[i], str) else classes[i].get("name", f"Class_{i}")
+        for i in range(num_classes)
+    ]
+    cooc_matrix, prob_matrix, context_meta = compute_cooccurrence_matrix(
+        train_stems_to_classes,
+        num_classes=num_classes,
+        smoothing_alpha=1.0,
+        class_names=class_names,
+    )
+
+    save_context_artifacts(
+        data_root,
+        cooc_matrix,
+        prob_matrix,
+        context_meta,
+        class_names=class_names,
+    )
+    plot_cooccurrence_heatmap(
+        cooc_matrix,
+        target_dir / "10_context_cooccurrence.png",
+        class_names=class_names,
+        top_k=30,
+    )
+    summary_meta["context"] = {
+        "num_train_images": context_meta["num_images"],
+        "bbox_count_distribution": context_meta["bbox_count_distribution"],
+        "top_pairs": context_meta.get("top_cooccurring_pairs", [])[:10],
+    }
+
     summary_path = target_dir / "eda_summary.json"
     with open(summary_path, "w", encoding="utf-8") as f:
         json.dump(summary_meta, f, indent=2, ensure_ascii=False)
     print(f"\n[EDA Processed] Đã lưu tóm tắt thống kê: {summary_path}")
-    print(f"[EDA Processed] Hoàn thành phân tích! Toàn bộ 9 biểu đồ đã ghi tại: {target_dir}")
+    print(f"[EDA Processed] Hoàn thành phân tích! Toàn bộ 10 biểu đồ đã ghi tại: {target_dir}")
 
     return summary_meta
 

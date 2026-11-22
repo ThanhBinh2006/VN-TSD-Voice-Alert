@@ -40,6 +40,11 @@ inference:
   conf_threshold: 0.60
   iou_threshold: 0.25
   frame_stride: 1               # Số frame bỏ qua giữa 2 lần gọi model (1 = đoán mọi frame, 30 = mỗi 30 frame đoán 1 lần)
+  context:
+    enabled: true               # Tinh chỉnh dự đoán phụ thuộc ngữ cảnh bằng ma trận đồng xuất hiện
+    lambda_context: 0.25        # Trọng số kết hợp điểm gốc và điểm ngữ cảnh
+    min_context_conf: 0.40      # Ngưỡng tin cậy tối thiểu để một biển báo được dùng làm ngữ cảnh
+    damping_beta: 5.0           # Hệ số giảm chấn tác động của các cặp class ít mẫu
   cpu:
     apply_on_load: false         # Giữ nguyên suy luận mặc định cho ML eval/benchmark; web realtime tự áp preset CPU
     preset: default             # default | balanced | fast_cpu | realtime
