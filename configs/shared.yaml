@@ -21,7 +21,7 @@ preprocess:
 train:
   # TỔNG batch trên tất cả GPU. Faster R-CNN (DDP) phải chia bằng ts_alert.runtime.batch.per_rank_batch;
   # YOLO truyền nguyên tổng để Ultralytics tự chia GPU.
-  batch_size: 32
+  batch_size: 64
   epochs: 100                    # Thống nhất số epoch mặc định cho cả hai mô hình (chỉnh theo thực nghiệm hoặc override)
   early_stopping_patience: 10   # early stopping (epoch)
   amp: true                     # mixed precision
@@ -30,7 +30,7 @@ train:
   require_wandb: false          # true = bắt buộc log lên W&B (khi đó phải điền mục project bên dưới)
 
 eval:
-  batch_size: 32                # TỔNG trên mọi GPU, hai pipeline phải giống nhau
+  batch_size: 64                # TỔNG trên mọi GPU, hai pipeline phải giống nhau
   split: test
   auto_eval_test: true          # true = fit() tự đánh giá tập Test sau khi huấn luyện xong
   metrics: [mAP50-95, mAP50, mAP75, AR100]
