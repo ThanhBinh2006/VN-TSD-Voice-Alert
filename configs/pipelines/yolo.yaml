@@ -14,7 +14,7 @@ train:
   optimizer: AdamW         # auto, SGD, Adam, AdamW
   # Optimization hyperparameters
   momentum: 0.9043186461166446             # Momentum của optimizer (SGD momentum / Adam beta1)
-  weight_decay:0.0004652959424187568       # Regularization (L2 weight decay)
+  weight_decay: 0.0004652959424187568       # Regularization (L2 weight decay)
   warmup_epochs: 1.0553776241295283            # Số epoch warmup
   warmup_momentum: 0.8          # Momentum trong giai đoạn warmup
   warmup_bias_lr: 0.1           # Learning rate warmup cho bias
