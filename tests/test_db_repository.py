@@ -61,7 +61,7 @@ def test_resultstore_happy_path(tmp_path):
 
 def test_fail_job(tmp_path):
     repo = Repository(tmp_path / "traffic_sign.db")
-    job_id = repo.create_job("image", "data/input/demo.jpg", "faster_rcnn")
+    job_id = repo.create_job("image", "data/input/demo.jpg", "yolo")
 
     repo.fail_job(job_id, "test failure")
 
@@ -143,11 +143,6 @@ def test_model_stats_count_only_completed_jobs_and_their_detections(tmp_path):
     assert yolo["avg_tts_time_ms"] == 30.0
 
     # Model chưa có job nào vẫn phải có thống kê hợp lệ, không bị chia cho 0.
-    faster_rcnn = stats["faster_rcnn"]
-    assert faster_rcnn["total_jobs"] == 0
-    assert faster_rcnn["completed_jobs"] == 0
-    assert faster_rcnn["total_detections"] == 0
-    assert faster_rcnn["avg_total_time_ms"] is None
 
 
 def test_get_job_returns_none_for_unknown_id(tmp_path):

@@ -30,32 +30,7 @@ CPU_PRESETS: dict[str, dict[str, dict[str, Any]]] = {
         "balanced": {"img_size": 416, "fuse": True, "threads": None},
         "fast_cpu": {"img_size": 320, "fuse": True, "threads": None},
     },
-    "faster_rcnn": {
-        "default": {
-            "min_size": 800,
-            "max_size": 1333,
-            "rpn_pre_nms_top_n_test": 1000,
-            "rpn_post_nms_top_n_test": 1000,
-            "box_detections_per_img": 100,
-            "threads": None,
-        },
-        "balanced": {
-            "min_size": 480,
-            "max_size": 640,
-            "rpn_pre_nms_top_n_test": 300,
-            "rpn_post_nms_top_n_test": 150,
-            "box_detections_per_img": 50,
-            "threads": None,
-        },
-        "fast_cpu": {
-            "min_size": 320,
-            "max_size": 480,
-            "rpn_pre_nms_top_n_test": 150,
-            "rpn_post_nms_top_n_test": 80,
-            "box_detections_per_img": 30,
-            "threads": None,
-        },
-    },
+
 }
 for _presets in CPU_PRESETS.values():
     _presets["realtime"] = _presets["fast_cpu"]
@@ -63,11 +38,6 @@ for _presets in CPU_PRESETS.values():
 _BACKENDS = {"auto", "pytorch", "onnx", "openvino"}
 _OPTION_KEYS = {
     "img_size",
-    "min_size",
-    "max_size",
-    "rpn_pre_nms_top_n_test",
-    "rpn_post_nms_top_n_test",
-    "box_detections_per_img",
     "threads",
     "fuse",
     "backend",
@@ -248,22 +218,12 @@ def resolve_cpu_inference_config(
             if key in normalized:
                 result[key] = normalized[key]
 
-    for key in (
-        "img_size",
-        "min_size",
-        "max_size",
-        "rpn_pre_nms_top_n_test",
-        "rpn_post_nms_top_n_test",
-        "box_detections_per_img",
-    ):
-        if key in result:
-            result[key] = _integer(result[key], key)
+    if "img_size" in result:
+        result["img_size"] = _integer(result["img_size"], "img_size")
     if result.get("threads") is not None:
         result["threads"] = _integer(result["threads"], "threads")
     if "fuse" in result and not isinstance(result["fuse"], bool):
         raise ValueError("fuse phải là bool.")
-    if name == "faster_rcnn" and result["min_size"] > result["max_size"]:
-        raise ValueError("min_size không được lớn hơn max_size.")
 
     result["backend"] = str(result["backend"]).strip().lower()
     if result["backend"] not in _BACKENDS:
@@ -302,64 +262,10 @@ def _capture_baseline(detector: Any, model_name: str) -> None:
         "model_name": model_name,
         "torch_threads": int(torch.get_num_threads()),
     }
-    if model_name == "yolo":
-        if hasattr(detector, "img_size"):
-            baseline["img_size"] = deepcopy(detector.img_size)
-    else:
-        model = getattr(detector, "model", None)
-        transform = getattr(model, "transform", None)
-        for key in ("min_size", "max_size"):
-            if hasattr(transform, key):
-                baseline[key] = deepcopy(getattr(transform, key))
-
-        rpn = getattr(model, "rpn", None)
-        for key, attr in (
-            ("rpn_pre_nms_top_n_test", "_pre_nms_top_n"),
-            ("rpn_post_nms_top_n_test", "_post_nms_top_n"),
-        ):
-            values = getattr(rpn, attr, None)
-            if isinstance(values, dict) and "testing" in values:
-                baseline[key] = deepcopy(values["testing"])
-
-        roi = getattr(model, "roi_heads", None)
-        if hasattr(roi, "detections_per_img"):
-            baseline["box_detections_per_img"] = deepcopy(
-                roi.detections_per_img
-            )
+    if hasattr(detector, "img_size"):
+        baseline["img_size"] = deepcopy(detector.img_size)
 
     detector._baseline_cpu_profile = baseline
-
-
-def _set_faster_fields(model: Any, profile: dict[str, Any]) -> list[str]:
-    """Gán các trường torchvision hiện hữu và trả danh sách đã áp dụng."""
-    applied: list[str] = []
-    transform = getattr(model, "transform", None)
-    for key in ("min_size", "max_size"):
-        if key in profile and hasattr(transform, key):
-            value = profile[key]
-            if key == "min_size":
-                value = (value,) if isinstance(value, int) else tuple(value)
-            setattr(transform, key, value)
-            applied.append(key)
-
-    rpn = getattr(model, "rpn", None)
-    for key, attr in (
-        ("rpn_pre_nms_top_n_test", "_pre_nms_top_n"),
-        ("rpn_post_nms_top_n_test", "_post_nms_top_n"),
-    ):
-        values = getattr(rpn, attr, None)
-        if key in profile and isinstance(values, dict) and "testing" in values:
-            values["testing"] = profile[key]
-            applied.append(key)
-
-    roi = getattr(model, "roi_heads", None)
-    if (
-        "box_detections_per_img" in profile
-        and hasattr(roi, "detections_per_img")
-    ):
-        roi.detections_per_img = profile["box_detections_per_img"]
-        applied.append("box_detections_per_img")
-    return applied
 
 
 def apply_yolo_cpu_tuning(
@@ -405,27 +311,6 @@ def apply_yolo_cpu_tuning(
         return deepcopy(report)
 
 
-def apply_faster_rcnn_cpu_tuning(
-    detector: Any,
-    cpu_cfg: dict | str | None = None,
-) -> dict[str, Any]:
-    """Tinh chỉnh transform, số proposal và số detection của Faster R-CNN."""
-    config = _direct_config("faster_rcnn", cpu_cfg)
-    with _LOCK:
-        _capture_baseline(detector, "faster_rcnn")
-        thread_info = configure_cpu_threads(config["threads"])
-        applied = _set_faster_fields(getattr(detector, "model", None), config)
-        report = {
-            **config,
-            **thread_info,
-            "backend": "pytorch",
-            "fallback_used": False,
-            "applied_fields": applied,
-        }
-        detector._cpu_profile = deepcopy(report)
-        return deepcopy(report)
-
-
 def apply_runtime_cpu_tuning(
     detector: Any,
     model_name: str,
@@ -435,9 +320,9 @@ def apply_runtime_cpu_tuning(
 ) -> dict[str, Any]:
     """Áp dụng tuning khi được gọi tường minh; không tự thay đổi evaluation."""
     config = resolve_cpu_inference_config(model_name, cfg, preset, overrides)
-    if config["model_name"] == "yolo":
-        return apply_yolo_cpu_tuning(detector, config)
-    return apply_faster_rcnn_cpu_tuning(detector, config)
+    if config["model_name"] != "yolo":
+        raise ValueError(f"Unsupported CPU model: {config['model_name']!r}.")
+    return apply_yolo_cpu_tuning(detector, config)
 
 
 def restore_cpu_tuning(detector: Any) -> bool:
@@ -453,11 +338,8 @@ def restore_cpu_tuning(detector: Any) -> bool:
         if not isinstance(baseline, dict):
             return False
 
-        if baseline["model_name"] == "yolo":
-            if "img_size" in baseline:
-                detector.img_size = deepcopy(baseline["img_size"])
-        else:
-            _set_faster_fields(getattr(detector, "model", None), baseline)
+        if "img_size" in baseline:
+            detector.img_size = deepcopy(baseline["img_size"])
         torch.set_num_threads(baseline["torch_threads"])
         detector._cpu_profile = {
             **deepcopy(baseline),
@@ -856,7 +738,7 @@ def prepare_runtime_detector(
 ) -> tuple[BaseDetector, dict[str, Any]]:
     """Chuẩn bị detector CPU; backend tăng tốc lỗi sẽ fallback PyTorch.
 
-    Chỉ dùng graph YOLO đã export tại máy. Không tự export Faster R-CNN
+    Chỉ dùng graph YOLO đã export tại máy. Không tự export YOLO
     vì hợp đồng input/output và phép resize cần được xác minh riêng.
     """
     requested = str(backend).strip().lower()
@@ -879,73 +761,67 @@ def prepare_runtime_detector(
     options = inference.get("cpu") or {}
     candidates = ["openvino", "onnx"] if requested == "auto" else [requested]
 
-    if name == "faster_rcnn":
-        reasons.append(
-            "Faster R-CNN chưa có adapter graph tĩnh được xác minh; "
-            "sử dụng PyTorch CPU-tuned."
-        )
-    else:
-        for candidate in candidates:
-            if not status[candidate]["available"]:
+    for candidate in candidates:
+        if not status[candidate]["available"]:
+            reasons.append(
+                f"{candidate} không khả dụng: "
+                f"{status[candidate].get('reason') or 'thiếu runtime CPU'}"
+            )
+            continue
+
+        try:
+            path = _find_export(detector, options, export_dir, candidate)
+            if path is None:
                 reasons.append(
-                    f"{candidate} không khả dụng: "
-                    f"{status[candidate].get('reason') or 'thiếu runtime CPU'}"
+                    f"Không tìm thấy graph {candidate} đã export cục bộ; "
+                    "không tự export hoặc tải trọng số."
                 )
                 continue
 
-            try:
-                path = _find_export(detector, options, export_dir, candidate)
-                if path is None:
-                    reasons.append(
-                        f"Không tìm thấy graph {candidate} đã export cục bộ; "
-                        "không tự export hoặc tải trọng số."
-                    )
-                    continue
+            adapter_class = (
+                OnnxDetectorAdapter
+                if candidate == "onnx"
+                else OpenVinoDetectorAdapter
+            )
+            adapter = adapter_class(
+                weights_path=path,
+                classes=getattr(detector, "classes", {}),
+                conf=getattr(detector, "conf", 0.25),
+                iou=getattr(detector, "iou", 0.5),
+                img_size=config["img_size"],
+                threads=config["threads"],
+                output_format=str(options.get("output_format", "auto")),
+            )
 
-                adapter_class = (
-                    OnnxDetectorAdapter
-                    if candidate == "onnx"
-                    else OpenVinoDetectorAdapter
-                )
-                adapter = adapter_class(
-                    weights_path=path,
-                    classes=getattr(detector, "classes", {}),
-                    conf=getattr(detector, "conf", 0.25),
-                    iou=getattr(detector, "iou", 0.5),
-                    img_size=config["img_size"],
-                    threads=config["threads"],
-                    output_format=str(options.get("output_format", "auto")),
-                )
-
-                # Xác minh shape và decoding trước khi thay detector.
-                target_h, target_w = adapter._input_hw
-                adapter.predict(
-                    np.zeros((target_h, target_w, 3), dtype=np.uint8)
-                )
-                thread_info = configure_cpu_threads(config["threads"])
-                report = {
-                    **config,
-                    **thread_info,
-                    "backend": candidate,
-                    "requested_backend": requested,
-                    "weights_path": str(path),
-                    "input_hw": adapter._input_hw,
-                    "fallback_used": False,
-                    "reason": None,
-                    "backend_attempts": list(reasons),
-                }
-                with _LOCK:
-                    adapter._cpu_profile = deepcopy(report)
-                return adapter, report
-            except Exception as exc:
-                reasons.append(f"{candidate}: {type(exc).__name__}: {exc}")
+            # Xác minh shape và decoding trước khi thay detector.
+            target_h, target_w = adapter._input_hw
+            adapter.predict(
+                np.zeros((target_h, target_w, 3), dtype=np.uint8)
+            )
+            thread_info = configure_cpu_threads(config["threads"])
+            report = {
+                **config,
+                **thread_info,
+                "backend": candidate,
+                "requested_backend": requested,
+                "weights_path": str(path),
+                "input_hw": adapter._input_hw,
+                "fallback_used": False,
+                "reason": None,
+                "backend_attempts": list(reasons),
+            }
+            with _LOCK:
+                adapter._cpu_profile = deepcopy(report)
+            return adapter, report
+        except Exception as exc:
+            reasons.append(f"{candidate}: {type(exc).__name__}: {exc}")
 
     report = apply_runtime_cpu_tuning(detector, name, cfg, preset)
     report.update(
         {
-            "requested_backend": requested,
-            "fallback_used": True,
-            "reason": "; ".join(reasons),
+        "requested_backend": requested,
+        "fallback_used": True,
+        "reason": "; ".join(reasons),
         }
     )
     with _LOCK:

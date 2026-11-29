@@ -4,14 +4,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
-import subprocess
 import sys
 from copy import deepcopy
 from typing import Any
 
 from tools.common import add_common_args, build_overrides
-from ts_alert.config.resolve import resolve_config, resolve_path
+from ts_alert.config.resolve import resolve_config
 from ts_alert.types import MODEL_NAMES
 
 IMMUTABLE_SHARED_KEYS: frozenset[str] = frozenset({
@@ -77,65 +75,6 @@ def build_sweep_spec(cfg: dict, method: str | None = None) -> dict:
         spec["early_terminate"] = deepcopy(sweep_cfg["early_terminate"])
     return spec
 
-
-def _run_distributed(
-    pipeline: str,
-    runtime: str,
-    cfg: dict,
-    run_id: str,
-    num_gpus: int,
-) -> None:
-    """Chạy torchrun bằng Python hiện tại và luôn xóa YAML tạm."""
-    import yaml
-
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
-        raise ValueError("W&B run ID không hợp lệ để tạo tên file.")
-
-    output_dir = resolve_path(cfg["paths"]["outputs_dir"]) / "_sweep"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    override_path = output_dir / f"{run_id}.yaml"
-
-    env = os.environ.copy()
-    env["TS_ALERT_WANDB_RUN_ID"] = run_id
-    env["TS_ALERT_WANDB_RESUME"] = "allow"
-
-    try:
-        # Chế độ x tránh ghi đè file của một trial đang tồn tại.
-        with override_path.open("x", encoding="utf-8") as stream:
-            try:
-                yaml.safe_dump(
-                    cfg, stream, allow_unicode=True, sort_keys=False
-                )
-            except BaseException:
-                override_path.unlink(missing_ok=True)
-                raise
-    except FileExistsError:
-        raise SystemExit("File override của trial đã tồn tại.") from None
-
-    try:
-        # Tương đương torchrun, bảo đảm dùng đúng môi trường Python.
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "torch.distributed.run",
-                "--standalone",
-                f"--nproc_per_node={num_gpus}",
-                "-m",
-                "tools.run_train",
-                "--pipeline",
-                pipeline,
-                "--runtime",
-                runtime,
-                "--overrides",
-                str(override_path),
-            ],
-            cwd=resolve_path("."),
-            env=env,
-            check=True,
-        )
-    finally:
-        override_path.unlink(missing_ok=True)
 
 
 def main() -> None:
@@ -231,29 +170,9 @@ def main() -> None:
             train_cfg["require_wandb"] = True
             train_cfg["run_name"] = f"{args.pipeline}_sweep_{run.id}"
 
-            num_gpus = int(trial_cfg.get("num_gpus", 1))
-            distributed = False
-            if args.pipeline == "faster_rcnn" and num_gpus > 1:
-                import torch
 
-                available_gpus = torch.cuda.device_count()
-                distributed = available_gpus > 1
-                if distributed and num_gpus > available_gpus:
-                    raise ValueError(
-                        f"Yêu cầu {num_gpus} GPU nhưng chỉ có "
-                        f"{available_gpus} GPU khả dụng."
-                    )
-
-            if distributed:
-                run_id = run.id
-                # Đóng writer hiện tại trước khi tiến trình con resume run.
-                run.finish()
-                _run_distributed(
-                    args.pipeline, args.runtime, trial_cfg, run_id, num_gpus
-                )
-            else:
-                set_seed(trial_cfg["seed"])
-                get_pipeline(args.pipeline, trial_cfg).fit()
+            set_seed(trial_cfg["seed"])
+            get_pipeline(args.pipeline, trial_cfg).fit()
             exit_code = 0
         finally:
             wandb.finish(exit_code=exit_code)

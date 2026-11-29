@@ -16,7 +16,7 @@ from typing import Protocol
 
 class ResultStore(Protocol):
     def create_job(self, input_type: str, input_path: str, model_name: str) -> int:
-        """input_type: "image" | "video"; model_name: "yolo" | "faster_rcnn". Trả job_id."""
+        """input_type: "image" | "video"; model_name: "yolo". Trả job_id."""
         ...
 
     def set_status(self, job_id: int, status: str) -> None:

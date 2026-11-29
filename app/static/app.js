@@ -22,7 +22,7 @@
 const $ = (id) => document.getElementById(id);
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-const MODEL_LABEL = { yolo: "YOLO26m", faster_rcnn: "Faster R-CNN" };
+const MODEL_LABEL = { yolo: "YOLO26m" };
 const POSITION_LABEL = { left: "Bên trái", front: "Phía trước", right: "Bên phải" };
 const STATUS_LABEL = {
   queued: "Đang chờ",

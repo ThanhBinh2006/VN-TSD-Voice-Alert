@@ -343,22 +343,13 @@ class RealtimeSessionManager:
         except Exception:
             _LOG.warning("Không đọc được danh sách biển báo", exc_info=True)
 
-        if model_name == "faster_rcnn":
-            tracker_config = TrackerConfig(
-                ttl_sec=1.5,
-                reid_ttl_sec=2.5,
-                max_extrapolate_sec=0.8,
-                max_staleness_sec=1.6,
-                use_optical_flow=True,
-            )
-        else:
-            tracker_config = TrackerConfig(
-                ttl_sec=1.0,
-                reid_ttl_sec=2.0,
-                max_extrapolate_sec=0.65,
-                max_staleness_sec=0.95,
-                use_optical_flow=True,
-            )
+        tracker_config = TrackerConfig(
+            ttl_sec=1.0,
+            reid_ttl_sec=2.0,
+            max_extrapolate_sec=0.65,
+            max_staleness_sec=0.95,
+            use_optical_flow=True,
+        )
         tracker = TrafficSignTracker(
             cfg=config, config=tracker_config, classes=classes
         )

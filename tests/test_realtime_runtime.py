@@ -26,12 +26,10 @@ from app.main import create_app
 from app.store_memory import InMemoryStore
 import ts_alert.runtime.realtime_service as realtime_service
 from ts_alert.config.resolve import resolve_config
-from ts_alert.pipelines.faster_rcnn.infer import FasterRCNNDetector
 from ts_alert.pipelines.yolo.infer import YoloDetector
 from ts_alert.postprocess.tts_worker import AsyncTTSWorker
 from ts_alert.runtime.cpu_opt import (
     CPU_PRESETS,
-    apply_faster_rcnn_cpu_tuning,
     apply_yolo_cpu_tuning,
     prepare_runtime_detector,
     probe_runtime_backends,
@@ -1022,17 +1020,6 @@ class DummyDetector:
         )
 
 
-def faster_rcnn_values(detector: DummyDetector) -> tuple[Any, ...]:
-    """Capture actual inference controls, including untouched training values."""
-    model = detector.model
-    return (
-        tuple(model.transform.min_size),
-        model.transform.max_size,
-        dict(model.rpn._pre_nms_top_n),
-        dict(model.rpn._post_nms_top_n),
-        model.roi_heads.detections_per_img,
-    )
-
 
 def test_backend_probe_is_safe_without_optional_packages() -> None:
     """Backend discovery returns serializable data on a CPU-only installation."""
@@ -1041,39 +1028,6 @@ def test_backend_probe_is_safe_without_optional_packages() -> None:
     assert result
     json.dumps(result)
 
-
-def test_faster_rcnn_tuning_changes_model_and_restores_defaults() -> None:
-    """CPU tuning modifies real model controls and restoration reverses it."""
-    detector = DummyDetector()
-    original = faster_rcnn_values(detector)
-    old_threads = torch.get_num_threads()
-    cfg = {
-        "min_size": 320,
-        "max_size": 640,
-        "rpn_pre_nms_top_n_test": 120,
-        "rpn_post_nms_top_n_test": 60,
-        "box_detections_per_img": 12,
-        "threads": 1,
-    }
-    try:
-        report = apply_faster_rcnn_cpu_tuning(detector, cfg)
-        assert isinstance(report, dict)
-
-        model = detector.model
-        assert tuple(model.transform.min_size) == (320,)
-        assert model.transform.max_size == 640
-        assert model.rpn._pre_nms_top_n["testing"] == 120
-        assert model.rpn._post_nms_top_n["testing"] == 60
-        assert model.roi_heads.detections_per_img == 12
-        assert model.rpn._pre_nms_top_n["training"] == 2000
-        assert model.rpn._post_nms_top_n["training"] == 2000
-        assert torch.get_num_threads() == 1
-
-        assert restore_cpu_tuning(detector)
-        assert faster_rcnn_values(detector) == original
-        assert torch.get_num_threads() == old_threads
-    finally:
-        torch.set_num_threads(old_threads)
 
 
 def test_yolo_tuning_changes_inference_configuration_and_restores() -> None:
@@ -1136,42 +1090,20 @@ def nested_values(value: Any, key: str) -> Iterator[Any]:
 def test_raw_evaluation_cpu_tuning_is_opt_in(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The shipped default keeps runtime tuning out of raw ML evaluation."""
+    """YOLO raw evaluation does not apply runtime CPU tuning by default."""
     path = Path(__file__).resolve().parents[1] / "configs" / "shared.yaml"
     config = yaml.safe_load(path.read_text(encoding="utf-8"))
     defaults = list(nested_values(config, "apply_on_load"))
-    assert defaults, "shared.yaml must explicitly declare apply_on_load"
-    assert all(value is False for value in defaults)
-
+    assert defaults and all(value is False for value in defaults)
     yolo_cfg = resolve_config("yolo", "local")
-    frcnn_cfg = resolve_config("faster_rcnn", "local")
     assert yolo_cfg["inference"]["cpu"]["apply_on_load"] is False
-    assert frcnn_cfg["inference"]["cpu"]["apply_on_load"] is False
-
-    dummy_model = SimpleNamespace(
-        transform=SimpleNamespace(min_size=(800,), max_size=1333),
-        rpn=SimpleNamespace(
-            _pre_nms_top_n={"training": 2000, "testing": 1000},
-            _post_nms_top_n={"training": 2000, "testing": 1000},
-        ),
-        roi_heads=SimpleNamespace(detections_per_img=100, nms_thresh=0.5),
-    )
+    dummy_model = SimpleNamespace(predict=Mock(return_value=[]))
     monkeypatch.setattr(
         "ts_alert.pipelines.yolo.infer.load_model", lambda *_a, **_kw: dummy_model
     )
-    monkeypatch.setattr(
-        "ts_alert.pipelines.faster_rcnn.infer.load_checkpoint",
-        lambda *_a, **_kw: dummy_model,
-    )
-
-    yolo_det = YoloDetector(tmp_path / "best.pt", yolo_cfg)
-    frcnn_det = FasterRCNNDetector(tmp_path / "best.pth", frcnn_cfg)
-    assert yolo_det.img_size == int(yolo_cfg["data"]["image_size"])
-    assert not hasattr(yolo_det, "_cpu_profile")
-    assert frcnn_det.model.transform.min_size == (800,)
-    assert frcnn_det.model.transform.max_size == 1333
-    assert frcnn_det.model.roi_heads.detections_per_img == 100
-    assert not hasattr(frcnn_det, "_cpu_profile")
+    detector = YoloDetector(tmp_path / "best.pt", yolo_cfg)
+    assert detector.img_size == int(yolo_cfg["data"]["image_size"])
+    assert not hasattr(detector, "_cpu_profile")
 
 
 @dataclass

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 _VALID_STATUSES = {"queued", "processing", "done", "failed"}
-_VALID_MODELS = {"yolo", "faster_rcnn"}
+_VALID_MODELS = {"yolo"}
 _VALID_INPUT_TYPES = {"image", "video"}
 _VALID_POSITIONS = {"left", "front", "right"}
 

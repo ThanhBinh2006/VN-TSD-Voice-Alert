@@ -18,11 +18,6 @@ def get_pipeline(name: str, cfg: dict) -> BasePipeline:
 
         return YoloPipeline(cfg)
 
-    if name == "faster_rcnn":
-        from ts_alert.pipelines.faster_rcnn.train import FasterRCNNPipeline
-
-        return FasterRCNNPipeline(cfg)
-
     raise ValueError(
         f"Model không hợp lệ: {name!r}. Chọn một trong {MODEL_NAMES}"
     )
