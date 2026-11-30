@@ -1,8 +1,6 @@
 """CLI huấn luyện.
 
-python -m tools.run_train --pipeline yolo|faster_rcnn --runtime configs/runtime/local.yaml
-torchrun --nproc_per_node=2 -m tools.run_train --pipeline faster_rcnn --runtime configs/runtime/kaggle.yaml \
-    --run-name <tên> --overrides outputs/_notebook/overrides_faster_rcnn.yaml --data-root <processed> --no-online
+python -m tools.run_train --pipeline yolo --runtime configs/runtime/local.yaml
 """
 import argparse
 

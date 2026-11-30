@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS processing_job (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     input_type TEXT NOT NULL CHECK (input_type IN ('image', 'video')),
     input_path TEXT NOT NULL,
-    model_name TEXT NOT NULL CHECK (model_name IN ('yolo', 'faster_rcnn')),
+    model_name TEXT NOT NULL CHECK (model_name = 'yolo'),
     output_path TEXT,
     unique_sign_count INTEGER NOT NULL DEFAULT 0 CHECK (unique_sign_count >= 0),
     voice_play_count INTEGER NOT NULL DEFAULT 0 CHECK (voice_play_count >= 0),

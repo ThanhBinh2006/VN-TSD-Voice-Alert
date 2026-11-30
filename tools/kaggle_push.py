@@ -49,7 +49,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 PIPELINE_NOTEBOOKS: dict[str, str] = {
     "yolo": "04_train_yolo.ipynb",
-    "faster_rcnn": "03_train_faster_rcnn.ipynb",
     "preprocess": "02_preprocess_offline.ipynb",
     "eda": "01_data_analysis.ipynb",
     "demo": "05_demo_pipeline.ipynb",
@@ -57,7 +56,6 @@ PIPELINE_NOTEBOOKS: dict[str, str] = {
 
 PIPELINE_WEIGHTS: dict[str, str] = {
     "yolo": "best.pt",
-    "faster_rcnn": "best.pth",
 }
 
 
@@ -353,7 +351,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--pipeline",
         default="yolo",
-        help="Tên pipeline (yolo, faster_rcnn, preprocess, eda, demo). Mặc định: yolo",
+        help="Tên pipeline (yolo, preprocess, eda, demo). Mặc định: yolo",
     )
     parser.add_argument(
         "--notebook",

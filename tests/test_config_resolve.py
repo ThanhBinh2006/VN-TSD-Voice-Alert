@@ -19,7 +19,7 @@ def test_inherits_shared_and_pipeline_merge():
 
 
 def test_kaggle_runtime_and_cli_override():
-    cfg = resolve_config("faster_rcnn", "configs/runtime/kaggle.yaml", {"train": {"epochs": 1}})
+    cfg = resolve_config("yolo", "configs/runtime/kaggle.yaml", {"train": {"epochs": 1}})
     assert cfg["num_gpus"] == 2
     assert cfg["paths"]["outputs_dir"].startswith("/kaggle/working")
     assert cfg["paths"]["classes_csv"] == "configs/classes.csv"   # path không ghi đè vẫn giữ

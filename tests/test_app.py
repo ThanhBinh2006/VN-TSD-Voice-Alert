@@ -94,7 +94,7 @@ def test_health(client: FlaskClient) -> None:
     """Health trả trạng thái, hai model và stride mặc định từ shared.yaml."""
     body = client.get("/api/health").get_json()
     assert body["status"] == "ok" and body["fake"] is True
-    assert set(body["models"]) == {"yolo", "faster_rcnn"}
+    assert set(body["models"]) == {"yolo"}
     assert body["frame_stride"] == 1
 
 
@@ -134,9 +134,8 @@ def test_video_job_end_to_end(client: FlaskClient, tmp_path: Path) -> None:
 
 
 def test_image_job(client: FlaskClient, tmp_path: Path) -> None:
-    """Ảnh được xử lý bằng Faster R-CNN giả và trả kết quả JPEG."""
     job_id = _upload(
-        client, _image_bytes(tmp_path), "anh.png", model="faster_rcnn"
+        client, _image_bytes(tmp_path), "anh.png", model="yolo"
     ).get_json()["job_id"]
     job = client.get(f"/api/jobs/{job_id}").get_json()
     assert job["status"] == "done" and job["input_type"] == "image"

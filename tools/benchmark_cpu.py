@@ -31,12 +31,9 @@ if str(ROOT) not in sys.path:
 
 from ts_alert.config.resolve import get_num_classes, resolve_config
 from ts_alert.pipelines import get_detector
-from ts_alert.pipelines.faster_rcnn.infer import FasterRCNNDetector
-from ts_alert.pipelines.faster_rcnn.model import build_model
 from ts_alert.pipelines.yolo.infer import YoloDetector
 from ts_alert.postprocess.tts_worker import AsyncTTSWorker
 from ts_alert.runtime.cpu_opt import (
-    apply_faster_rcnn_cpu_tuning,
     apply_yolo_cpu_tuning,
     configure_cpu_threads,
     logical_core_count,
@@ -116,7 +113,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--video", type=Path)
     parser.add_argument("--num-frames", type=int, default=120)
     parser.add_argument("--micro-runs", type=int, default=8)
-    parser.add_argument("--frcnn-runs", type=int, default=4)
     parser.add_argument(
         "--output",
         type=Path,
@@ -124,13 +120,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--quick", action="store_true")
     args = parser.parse_args()
-    for name in ("num_frames", "micro_runs", "frcnn_runs"):
+    for name in ("num_frames", "micro_runs"):
         if getattr(args, name) < 1:
             parser.error(f"--{name.replace('_', '-')} phải lớn hơn 0.")
     if args.quick:
         args.num_frames = min(args.num_frames, 60)
         args.micro_runs = min(args.micro_runs, 2)
-        args.frcnn_runs = min(args.frcnn_runs, 1)
     return args
 
 
@@ -425,97 +420,8 @@ def benchmark_yolo(
     return result
 
 
-def actual_frcnn_parameters(detector: Any) -> dict[str, Any]:
-    """Đọc trực tiếp transform và giới hạn proposal của model đã tuning."""
-    model = detector.model
-    return {
-        "min_size": model.transform.min_size,
-        "max_size": model.transform.max_size,
-        "rpn_pre_nms_top_n_test": model.rpn.pre_nms_top_n(),
-        "rpn_post_nms_top_n_test": model.rpn.post_nms_top_n(),
-        "box_detections_per_img": model.roi_heads.detections_per_img,
-        "rpn_nms_thresh": model.rpn.nms_thresh,
-        "box_nms_thresh": model.roi_heads.nms_thresh,
-        "box_score_thresh": model.roi_heads.score_thresh,
-        "torch_threads": torch.get_num_threads(),
-        "device": str(next(model.parameters()).device),
-    }
 
 
-def benchmark_frcnn(
-    cfg: dict[str, Any], frames: list[np.ndarray], runs: int
-) -> dict[str, Any]:
-    """Đo kiến trúc Faster R-CNN; khai báo rõ checkpoint chưa huấn luyện."""
-    weights = ROOT / "models/faster_rcnn/best.pth"
-    if weights.is_file():
-        detector = get_detector("faster_rcnn", cfg)
-        if Path(detector.weights_path).resolve() != weights.resolve():
-            detector = FasterRCNNDetector(weights, cfg)
-        weights_status = "trained_checkpoint_loaded"
-    else:
-        weights_status = "missing_best_pth_using_untrained_architecture"
-        print(f"[Faster R-CNN] {weights_status}", flush=True)
-        detector = object.__new__(FasterRCNNDetector)
-        detector._predict_lock = threading.RLock()
-        detector.weights_path = weights
-        detector.device = torch.device("cpu")
-        detector.classes = {
-            index: {"name": str(index)} for index in range(get_num_classes(cfg))
-        }
-        detector.conf, detector.iou = 0.25, 0.5
-        # build_model nhận tổng số lớp, gồm một lớp background.
-        detector.model = build_model(
-            get_num_classes(cfg) + 1, pretrained=False
-        ).eval()
-    force_cpu(detector)
-    logical, physical = logical_core_count(), physical_core_count()
-    presets = {
-        "default": (800, 1333, 1000, 1000, 100, logical),
-        "balanced": (480, 640, 300, 150, 50, physical),
-        "fast_cpu": (320, 480, 150, 80, 30, physical),
-    }
-    result: dict[str, Any] = {
-        "status": "ok",
-        "weights_status": weights_status,
-        "profiles": {},
-        "accuracy_claim": "none; benchmark này chỉ đo hiệu năng",
-    }
-    try:
-        for name, values in presets.items():
-            record: dict[str, Any] = {}
-            try:
-                restore_cpu_tuning(detector)
-                minimum, maximum, pre, post, detections, threads = values
-                requested = {
-                    "preset": name,
-                    "min_size": minimum,
-                    "max_size": maximum,
-                    "rpn_pre_nms_top_n_test": pre,
-                    "rpn_post_nms_top_n_test": post,
-                    "box_detections_per_img": detections,
-                    "threads": threads,
-                }
-                record.update({
-                    "status": "ok",
-                    "requested": requested,
-                    "applied": apply_faster_rcnn_cpu_tuning(detector, requested),
-                    "actual": actual_frcnn_parameters(detector),
-                    **measure_detector(detector, frames, runs, 1),
-                })
-            except Exception as exc:
-                record.update(error_record(exc))
-            finally:
-                record["restore_result"] = restore_cpu_tuning(detector)
-            result["profiles"][name] = record
-        baseline = result["profiles"]["default"].get("mean_ms")
-        for record in result["profiles"].values():
-            latency = record.get("mean_ms")
-            record["speedup_vs_default"] = (
-                baseline / latency if baseline and latency else None
-            )
-        return result
-    finally:
-        restore_cpu_tuning(detector)
 
 
 def detection(box: list[float] | np.ndarray, class_id: int = 0) -> dict[str, Any]:
@@ -1261,7 +1167,7 @@ def print_summary(report: dict[str, Any]) -> None:
     print("\nKẾT QUẢ BENCHMARK CPU")
     print(f"{'Mô hình / cấu hình':<36} {'ms/lượt':>12} {'FPS':>12} {'RSS MB':>12}")
     print("-" * 76)
-    for key, title in (("yolo", "YOLO"), ("faster_rcnn", "FRCNN")):
+    for key, title in (("yolo", "YOLO"),):
         section = report.get(key, {})
         if not section.get("profiles"):
             print(f"{title:<36} {section.get('status', 'N/A')}")
@@ -1318,18 +1224,13 @@ def main() -> int:
             print("[Dữ liệu] Không đọc được video; dùng ảnh mô phỏng.", flush=True)
 
         yolo_cfg = cpu_config("yolo")
-        frcnn_cfg = cpu_config("faster_rcnn")
         print("[1/6] Benchmark YOLO CPU...", flush=True)
         report["yolo"] = guarded(
             benchmark_yolo, yolo_cfg, frames, args.micro_runs, report["hardware"]
         )
-        print("[2/6] Benchmark Faster R-CNN CPU...", flush=True)
-        report["faster_rcnn"] = guarded(
-            benchmark_frcnn, frcnn_cfg, frames, args.frcnn_runs
-        )
-        print("[3/6] Đo optical flow, tracking và bù detection trễ...", flush=True)
+        print("[2/5] Đo optical flow, tracking và bù detection trễ...", flush=True)
         report["tracking"] = guarded(benchmark_tracking, frames, real_video)
-        print("[4/6] Tìm đoạn video có detection và đo pseudo-accuracy...", flush=True)
+        print("[3/5] Tìm đoạn video có detection và đo pseudo-accuracy...", flush=True)
         report["real_video_accuracy"] = guarded(
             benchmark_real_accuracy,
             yolo_cfg,
@@ -1339,7 +1240,7 @@ def main() -> int:
         )
         with tempfile.TemporaryDirectory(prefix="ts_cpu_benchmark_") as temporary:
             directory = Path(temporary)
-            print("[5/6] Đo playback, inference, tracking và TTS độc lập...", flush=True)
+            print("[4/5] Đo playback, inference, tracking và TTS độc lập...", flush=True)
             report["streaming"] = guarded(
                 benchmark_streaming,
                 yolo_cfg,
@@ -1348,7 +1249,7 @@ def main() -> int:
                 real_video,
                 directory,
             )
-            print("[6/6] Đo TTS overload: 1200 ms, timeout 0.3 s...", flush=True)
+            print("[5/5] Đo TTS overload: 1200 ms, timeout 0.3 s...", flush=True)
             report["tts_overload"] = guarded(
                 benchmark_tts_overload, yolo_cfg, directory
             )

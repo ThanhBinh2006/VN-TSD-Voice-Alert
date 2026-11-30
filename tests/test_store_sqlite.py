@@ -84,7 +84,7 @@ def test_is_stub_ignores_commented_marker():
 
 def test_memory_store_get_jobs_matches_repository():
     s = InMemoryStore()
-    for model in ("yolo", "faster_rcnn", "yolo"):
+    for model in ("yolo", "yolo", "yolo"):
         s.create_job("video", "x.mp4", model)
     s.set_status(3, "done")
     assert [j["id"] for j in s.get_jobs()] == [3, 2, 1]

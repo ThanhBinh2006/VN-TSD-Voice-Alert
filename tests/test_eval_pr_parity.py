@@ -646,10 +646,9 @@ def test_save_pr_curve_and_eval_comparison_plots(
         )
 
 
-def test_detectors_conf_threshold_override_and_restore() -> None:
-    """Hai detector hỗ trợ override; Faster R-CNN luôn khôi phục ngưỡng ROI."""
+def test_yolo_conf_threshold_override() -> None:
+    """YOLO applies confidence overrides without mutating defaults."""
     yolo_module = importlib.import_module("ts_alert.pipelines.yolo.infer")
-    rcnn_module = importlib.import_module("ts_alert.pipelines.faster_rcnn.infer")
     frame = np.full((16, 16, 3), 10, dtype=np.uint8)
 
     yolo = yolo_module.YoloDetector.__new__(yolo_module.YoloDetector)
@@ -672,37 +671,6 @@ def test_detectors_conf_threshold_override_and_restore() -> None:
             yolo.predict(frame, conf_threshold=invalid)
         assert yolo.model.predict.call_count == before
 
-    rcnn = rcnn_module.FasterRCNNDetector.__new__(rcnn_module.FasterRCNNDetector)
-    rcnn.conf, rcnn.iou = 0.25, 0.5
-    rcnn.device = torch.device("cpu")
-    rcnn.classes = {}
-    model = ScoreThresholdModel()
-    rcnn.model = model
-
-    for threshold in (None, 0, 1, 0.01):
-        effective = 0.25 if threshold is None else float(threshold)
-        result = rcnn.predict(frame, conf_threshold=threshold)
-        expected = [score for score in (0.03, 0.8, 1.0) if score >= effective]
-        assert [item["confidence"] for item in result] == pytest.approx(expected)
-        assert all(item["class_id"] == 0 for item in result)
-        assert model.seen_thresholds[-1] == min(0.05, effective)
-        assert model.roi_heads.score_thresh == 0.05
-        assert rcnn.conf == 0.25
-
-    for invalid in (True, False, np.bool_(False), np.nan, -0.1, 1.1, "bad"):
-        before = len(model.seen_thresholds)
-        with pytest.raises(ValueError):
-            rcnn.predict(frame, conf_threshold=invalid)
-        assert len(model.seen_thresholds) == before
-        assert model.roi_heads.score_thresh == 0.05
-
-    model.fail = True
-    for threshold in (0, 0.01, None):
-        with pytest.raises(RuntimeError, match="intentional inference failure"):
-            rcnn.predict(frame, conf_threshold=threshold)
-        effective = 0.25 if threshold is None else float(threshold)
-        assert model.seen_thresholds[-1] == min(0.05, effective)
-        assert model.roi_heads.score_thresh == 0.05
 
 
 def test_evaluate_best_model_tunes_on_test_and_applies_to_val(
@@ -860,131 +828,3 @@ def test_yolo_shared_validator_ts_alert_metrics_and_final_eval_suppression(
     trainer.epoch = 1
     hook.on_fit_epoch_end(trainer)
     assert [row["epoch"] for row in hook.history] == [1, 2]
-
-
-def test_yolo_vs_faster_rcnn_output_parity_and_wandb(
-    cfg: Config,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Hai pipeline có schema/artifact chung và tải đủ ảnh W&B không trùng path."""
-    yolo_module = importlib.import_module("ts_alert.pipelines.yolo.train")
-    rcnn_module = importlib.import_module("ts_alert.pipelines.faster_rcnn.train")
-    fake_yolo = FakeYOLO()
-    tiny = TinyDetector()
-    initial_weight = tiny.linear.weight.detach().clone()
-
-    monkeypatch.setattr(yolo_module, "load_model", Mock(return_value=fake_yolo))
-    monkeypatch.setattr(yolo_module, "YoloDetector", StaticDetector)
-    monkeypatch.setattr(rcnn_module, "build_model", Mock(return_value=tiny))
-    monkeypatch.setattr(rcnn_module, "FasterRCNNDetector", StaticDetector)
-
-    directories: dict[str, Path] = {}
-    for pipeline, pipeline_type, extension in (
-        ("yolo", yolo_module.YoloPipeline, ".pt"),
-        ("faster_rcnn", rcnn_module.FasterRCNNPipeline, ".pth"),
-    ):
-        config = deepcopy(cfg)
-        config["pipeline"] = pipeline
-        config["paths"]["outputs_dir"] = str(tmp_path / pipeline / "outputs")
-        config["model"]["weights"] = str(
-            tmp_path / pipeline / f"detector{extension}"
-        )
-        directories[pipeline] = pipeline_type(config).fit()
-
-    assert not torch.equal(initial_weight, tiny.linear.weight.detach())
-    assert (directories["yolo"] / "weights" / "best.pt").is_file()
-    assert (directories["faster_rcnn"] / "best.pth").is_file()
-
-    summaries: dict[str, dict[str, Any]] = {}
-    for pipeline, directory in directories.items():
-        assert_artifacts(directory, STANDARD_FILES)
-        summaries[pipeline] = read_json(directory / "summary.json")
-        assert summaries[pipeline]["pipeline"] == pipeline
-        assert summaries[pipeline]["epochs_completed"] == 2
-        assert summaries[pipeline]["best_conf_threshold"] == 0.9
-        assert {
-            path.name for path in directory.iterdir()
-            if path.name in STANDARD_FILES
-        } == STANDARD_FILES
-
-        history = read_json(directory / "metrics_history.json")
-        assert [row["epoch"] for row in history] == [1, 2]
-        for split in ("test", "val"):
-            result = read_json(directory / f"metrics_{split}.json")
-            assert result["precision"] == result["recall"] == result["f1"] == 1.0
-            assert result["conf_threshold"] == 0.9
-            assert result["tuned_on_split"] == "test"
-
-    assert summaries["yolo"].keys() == summaries["faster_rcnn"].keys()
-    assert {
-        "pipeline", "primary_metric", "best_epoch", "best_metric",
-        "epochs_completed", "best_checkpoint", "weights", "wandb_run_id",
-        "best_conf_threshold", "test_metrics", "val_metrics",
-    } <= summaries["yolo"].keys()
-
-    for filename in ("metrics.json", "metrics_test.json", "metrics_val.json"):
-        payloads = [
-            {
-                key: value
-                for key, value in read_json(directory / filename).items()
-                if key != "pipeline"
-            }
-            for directory in directories.values()
-        ]
-        assert payloads[0].keys() == payloads[1].keys()
-        for key in SCORE_KEYS:
-            assert payloads[0][key] == payloads[1][key]
-
-    wandb = sys.modules["wandb"]
-    wandb.init.assert_not_called()
-
-    for directory in directories.values():
-        wandb.Image.reset_mock()
-        wandb.plot.confusion_matrix.reset_mock()
-        run = FakeRun()
-        test_metrics = read_json(directory / "metrics_test.json")
-        val_metrics = read_json(directory / "metrics_val.json")
-        tracking.log_final_to_wandb(
-            run,
-            directory,
-            test_metrics=test_metrics,
-            val_metrics=val_metrics,
-            cm_json_path=directory / "confusion_matrix.json",
-            extra_plots=[
-                directory / "pr_curve.png",
-                directory / "." / "confusion_matrix_val.png",
-            ],
-        )
-
-        for key, value in test_metrics.items():
-            assert run.summary[f"test/{key}"] == value
-            assert any(log.get(f"test/{key}") == value for log in run.logs)
-        for key, value in val_metrics.items():
-            assert run.summary[f"val_final/{key}"] == value
-            assert any(log.get(f"val_final/{key}") == value for log in run.logs)
-        assert run.summary["eval/best_conf_threshold"] == 0.9
-
-        uploaded = [
-            Path(call.args[0]).resolve()
-            for call in wandb.Image.call_args_list
-        ]
-        assert len(uploaded) == len(set(uploaded)) == len(PLOT_FILES)
-        assert set(uploaded) == {
-            (directory / filename).resolve() for filename in PLOT_FILES
-        }
-        chart_keys = {
-            key
-            for log in run.logs
-            for key in log
-            if key.startswith("charts/")
-        }
-        assert {f"charts/{Path(name).stem}" for name in PLOT_FILES} <= chart_keys
-        assert "charts/confusion_matrix_interactive" in chart_keys
-
-        matrix = read_json(directory / "confusion_matrix.json")
-        wandb.plot.confusion_matrix.assert_called_once_with(
-            y_true=matrix["y_true"],
-            preds=matrix["y_pred"],
-            class_names=matrix["labels"],
-        )

@@ -692,7 +692,7 @@ def test_build_sweep_spec_blocks_immutable(cfg: Config) -> None:
     assert cfg == before
 
 
-@pytest.mark.parametrize("pipeline", ["yolo", "faster_rcnn"])
+@pytest.mark.parametrize("pipeline", ["yolo"])
 def test_sweep_dry_run(
     cfg: Config,
     monkeypatch: pytest.MonkeyPatch,
@@ -746,32 +746,6 @@ def assert_training_artifacts(directory: Path, checkpoint: str) -> None:
     assert CM_KEYS <= read_json(directory / "confusion_matrix.json").keys()
     assert read_json(directory / "summary.json")["epochs_completed"] == 2
 
-
-def test_faster_rcnn_two_epoch_cpu_smoke(
-    cfg: Config,
-    monkeypatch: pytest.MonkeyPatch,
-    fake_wandb: ModuleType,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Fit thật hai epoch CPU với dataset, optimizer và artifact thật."""
-    module = importlib.import_module("ts_alert.pipelines.faster_rcnn.train")
-    tiny = TinyDetector()
-    initial_weight = tiny.linear.weight.detach().clone()
-    monkeypatch.setattr(module, "build_model", lambda *args, **kwargs: tiny)
-    monkeypatch.setattr(module, "FasterRCNNDetector", StaticDetector)
-
-    directory = module.FasterRCNNPipeline(cfg).fit()
-    assert_training_artifacts(directory, "best.pth")
-    destination = Path(cfg["model"]["weights"])
-    assert destination.read_bytes() == (directory / "best.pth").read_bytes()
-    assert not torch.equal(initial_weight, tiny.linear.weight.detach())
-    assert read_json(directory / "summary.json")["primary_metric"] == "mAP50-95"
-    fake_wandb.init.assert_not_called()
-
-    captured = capsys.readouterr()
-    assert "* BEST" in captured.out
-    assert "BEST epoch" in captured.out
-    assert "WANDB_API_KEY" in captured.err
 
 
 def test_yolo_tracking_hook_mapping_losses_and_pickle(
@@ -845,12 +819,8 @@ def test_yolo_pipeline_cpu_smoke(
     assert "WANDB_API_KEY" in captured.err
 
 
-def test_string_runtime_option_both_pipelines(
-    cfg: Config,
-    monkeypatch: pytest.MonkeyPatch,
-    fake_wandb: ModuleType,
-) -> None:
-    """Runtime dạng chuỗi vẫn đọc đúng tùy chọn và fit Faster R-CNN trên CPU."""
+def test_string_runtime_option_yolo(cfg: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runtime string still reads YOLO training options on CPU."""
     yolo = importlib.import_module("ts_alert.pipelines.yolo.train")
     cfg.update(runtime="kaggle", num_gpus=2, device="cpu", workers=0)
     args = yolo.YoloPipeline(cfg)._train_args(
@@ -859,16 +829,6 @@ def test_string_runtime_option_both_pipelines(
     )
     assert args["device"] == "cpu"
     assert args["workers"] == 0
-
-    module = importlib.import_module("ts_alert.pipelines.faster_rcnn.train")
-    cfg.update(runtime="local", num_gpus=0, device="cpu", workers=0)
-    tiny = TinyDetector()
-    monkeypatch.setattr(module, "build_model", lambda *args, **kwargs: tiny)
-    monkeypatch.setattr(module, "FasterRCNNDetector", StaticDetector)
-
-    directory = module.FasterRCNNPipeline(cfg).fit()
-    assert_training_artifacts(directory, "best.pth")
-    fake_wandb.init.assert_not_called()
 
 
 def test_yolo_multi_gpu_missing_wandb_key_falls_back(
@@ -898,7 +858,7 @@ def test_resolved_configs_minimal_and_active() -> None:
     """Cấu hình chuẩn chỉ giữ các khóa đang dùng và huấn luyện 100 epoch."""
     from ts_alert.config.resolve import resolve_config
 
-    for pipeline in ("yolo", "faster_rcnn"):
+    for pipeline in ("yolo",):
         resolved = resolve_config(pipeline)
         assert "family" not in resolved["model"]
         assert "backbone" not in resolved["model"]
@@ -908,11 +868,7 @@ def test_resolved_configs_minimal_and_active() -> None:
             key not in resolved["online_preprocess"]
             for key in ("letterbox", "normalize", "degrees")
         )
-        if pipeline == "faster_rcnn":
-            assert all(
-                key not in resolved["online_preprocess"]
-                for key in ("mosaic", "mixup", "scale", "translate")
-            )
+
 
 
 def test_yolo_lr_precedence_and_model_name_fallback(
@@ -941,25 +897,6 @@ def test_yolo_lr_precedence_and_model_name_fallback(
     load_model.assert_called_once_with("yolo26n.pt")
     fake_wandb.init.assert_not_called()
 
-
-def test_faster_rcnn_detector_applies_iou_and_device(
-    cfg: Config,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Detector áp dụng IoU và giữ CPU khi CUDA khả dụng."""
-    import ts_alert.pipelines.faster_rcnn.infer as infer_mod
-
-    fake_model = SimpleNamespace(roi_heads=SimpleNamespace(nms_thresh=0.5))
-    monkeypatch.setattr(
-        infer_mod, "load_checkpoint", Mock(return_value=fake_model)
-    )
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    cfg["inference"]["iou_threshold"] = 0.35
-    cfg["device"] = "cpu"
-
-    detector = infer_mod.FasterRCNNDetector("dummy.pth", cfg)
-    assert detector.model.roi_heads.nms_thresh == pytest.approx(0.35)
-    assert detector.device.type == "cpu"
 
 
 def test_evaluate_detector_respects_eval_metrics(

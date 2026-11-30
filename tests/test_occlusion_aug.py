@@ -21,7 +21,6 @@ from ts_alert.data.preprocess_online import (
     build_online_transforms,
     get_online_occlusion_config,
 )
-from ts_alert.pipelines.faster_rcnn.train import _FasterRCNNDataset
 from ts_alert.pipelines.yolo.train import (
     OcclusionDetectionTrainer,
     OcclusionYOLODataset,
@@ -37,7 +36,7 @@ def test_offline_config_restored_and_online_defaults():
     assert "occlusion_aug" not in shared_cfg["data"]
     assert shared_cfg["data"]["blur_threshold"] == 10.0
 
-    for pipeline in ("yolo", "faster_rcnn"):
+    for pipeline in ("yolo",):
         cfg = resolve_config(pipeline, "local")
         assert cfg["online_preprocess"]["enabled"] is True
         assert cfg["online_preprocess"]["occlusion_p"] == pytest.approx(0.30)
@@ -113,37 +112,6 @@ def test_apply_partial_occlusion_to_boxes_and_guards():
     with pytest.raises(ValueError):
         get_online_occlusion_config({"online_preprocess": {"enabled": True, "occlusion_ratio": float("nan")}})
 
-
-def test_faster_rcnn_dataset_online_occlusion(tmp_path: Path):
-    """Kiểm tra _FasterRCNNDataset áp dụng che khuất online khi bật và bỏ qua khi tắt."""
-    img_dir = tmp_path / "images" / "train"
-    lbl_dir = tmp_path / "labels" / "train"
-    img_dir.mkdir(parents=True)
-    lbl_dir.mkdir(parents=True)
-
-    raw = np.full((200, 200, 3), 220, dtype=np.uint8)
-    cv2.imwrite(str(img_dir / "sample.jpg"), raw)
-    (lbl_dir / "sample.txt").write_text("0 0.5 0.5 0.5 0.5\n", encoding="utf-8")
-
-    ds_off = _FasterRCNNDataset(tmp_path, "train", num_fg_classes=52, occlusion_cfg={"enabled": False, "p": 1.0})
-    ds_on = _FasterRCNNDataset(
-        tmp_path,
-        "train",
-        num_fg_classes=52,
-        occlusion_cfg={"enabled": True, "p": 1.0, "ratio": 0.45},
-    )
-
-    sample_off = ds_off[0]
-    sample_on = ds_on[0]
-
-    assert torch.equal(sample_off["boxes"], sample_on["boxes"])
-    assert torch.equal(sample_off["labels"], sample_on["labels"])
-    assert not torch.equal(sample_off["image"], sample_on["image"])
-
-    # Pickle compatibility cho DataLoader workers trên Windows
-    restored = pickle.loads(pickle.dumps(ds_on))
-    assert restored.occlusion_p == pytest.approx(1.0)
-    assert restored.occlusion_ratio == pytest.approx(0.45)
 
 
 def test_yolo_occlusion_transform_dataset_and_close_mosaic(tmp_path: Path):

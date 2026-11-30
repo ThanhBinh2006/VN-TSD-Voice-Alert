@@ -1,6 +1,5 @@
 """Online preprocessing/augmentation khi huấn luyện (mặc định TẮT: online_preprocess.enabled=false).
 
-Phụ trách: Thành viên 1 (YOLO) + Thành viên 2 (Faster R-CNN)
 """
 from __future__ import annotations
 
@@ -40,7 +39,6 @@ def build_online_transforms(cfg: dict[str, Any], backend: str) -> Any:
 
     Backend ``ultralytics`` trả dict tham số train; khi tắt, mọi tham số
     augment bằng 0.0 và auto_augment bằng None.
-    Backend ``torchvision`` trả transform Compose cho Faster R-CNN.
 
     Raises:
         ValueError: Backend không được hỗ trợ.
@@ -84,33 +82,7 @@ def build_online_transforms(cfg: dict[str, Any], backend: str) -> Any:
             "scale": _val(op, "scale", 0.5),
         }
 
-    if backend == "torchvision":
-        from torchvision import transforms
-
-        if not enabled:
-            return transforms.Compose([])
-
-        t_list: list[Any] = []
-        if op.get("hflip"):
-            t_list.append(transforms.RandomHorizontalFlip(p=0.5))
-
-        h = _val(op, "hsv_h", 0.015)
-        s = _val(op, "hsv_s", 0.7)
-        v = _val(op, "hsv_v", 0.4)
-        if h > 0 or s > 0 or v > 0:
-            t_list.append(
-                transforms.ColorJitter(
-                    brightness=v,
-                    contrast=0.2 if (v > 0 or s > 0) else 0.0,
-                    saturation=s,
-                    hue=min(h, 0.5),
-                )
-            )
-        return transforms.Compose(t_list)
-
-    raise ValueError(
-        f"Backend không hợp lệ: {backend!r}. Chọn 'ultralytics' hoặc 'torchvision'."
-    )
+    raise ValueError(f"Unsupported backend: {backend!r}; only 'ultralytics' is supported.")
 
 
 def _finite_float(value: Any, name: str) -> float:

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import TypedDict
 
 POSITIONS = ("left", "front", "right")
-MODEL_NAMES = ("yolo", "faster_rcnn")
+MODEL_NAMES = ("yolo",)
 VIDEO_EXTS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
