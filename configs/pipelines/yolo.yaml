@@ -10,12 +10,12 @@ model:
   weights: models/yolo/best.pt  # checkpoint fine-tune dùng cho web app / suy luận
 
 train:
-  lr: 0.00013340376324561375
-  optimizer: AdamW         # auto, SGD, Adam, AdamW
+  lr: 0.00028
+  optimizer: AdamW        # auto, SGD, Adam, AdamW
   # Optimization hyperparameters
-  momentum: 0.9043186461166446             # Momentum của optimizer (SGD momentum / Adam beta1)
-  weight_decay: 0.0004652959424187568       # Regularization (L2 weight decay)
-  warmup_epochs: 1.0553776241295283            # Số epoch warmup
+  momentum: 0.92532          # Momentum của optimizer (SGD momentum / Adam beta1)
+  weight_decay: 0.00025       # Regularization (L2 weight decay)
+  warmup_epochs: 4.55906        # Số epoch warmup
   warmup_momentum: 0.8          # Momentum trong giai đoạn warmup
   warmup_bias_lr: 0.1           # Learning rate warmup cho bias
 
