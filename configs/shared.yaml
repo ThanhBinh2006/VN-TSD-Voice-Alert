@@ -51,7 +51,7 @@ inference:
 
 realtime:
   default_mode: buffered         # realtime | buffered
-  buffer_ahead_sec: 10.0
+  buffer_ahead_sec: 5.0
   step_fps_cap: 15.0
   video_playback_rate: 1.0       # Tốc độ phát video mặc định trên trình duyệt; phải > 0
   tts_timeout_sec: 3.0

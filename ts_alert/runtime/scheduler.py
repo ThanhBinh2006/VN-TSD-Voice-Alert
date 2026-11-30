@@ -309,7 +309,7 @@ class VideoPlaybackClock:
         self.playback_rate: float = 1.0
         self.generation: int = 0
         self.mode: str = "realtime"
-        self.buffer_ahead_sec: float = 2.0
+        self.buffer_ahead_sec: float = 5.0
         self._reference_wall_time = time.monotonic()
 
     def update(
@@ -406,7 +406,7 @@ def decide_video_frame_action(
     frame_timestamp_sec: float,
     playhead_sec: float,
     max_lag_drop_sec: float = 0.6,
-    buffer_ahead_sec: float = 2.0,
+    buffer_ahead_sec: float = 5.0,
     playing: bool = True,
 ) -> str:
     """Quyết định process, skip_behind hoặc wait_ahead.

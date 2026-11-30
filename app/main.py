@@ -405,7 +405,7 @@ def _runtime_selection(
         MODEL_NAMES,
     )
     preset = _choice(
-        _nonempty(values, "cpu_preset", "fast_cpu"),
+        _nonempty(values, "cpu_preset", "default"),
         "cpu_preset",
         CPU_PRESETS[model],
     )
@@ -742,7 +742,7 @@ def _register_routes(app: Flask) -> None:
         )
         _, cpu_preset, backend = _runtime_selection(request.form)
         default_buffer = str(
-            (ctx["cfg"].get("realtime") or {}).get("buffer_ahead_sec", 2.0)
+            (ctx["cfg"].get("realtime") or {}).get("buffer_ahead_sec", 5.0)
         )
         buffer_ahead_sec = _number(
             _nonempty(request.form, "buffer_ahead_sec", default_buffer),

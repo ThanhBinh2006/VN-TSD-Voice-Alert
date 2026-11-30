@@ -1261,6 +1261,7 @@ function setupUpload() {
     formData.set("analysis_mode", "realtime_overlay");
     formData.set("playback_mode", "buffered");
     formData.set("buffer_ahead_sec", String(state.bufferAheadSec));
+    formData.set("cpu_preset", "default");
     uploadFile(formData);
   });
 }
