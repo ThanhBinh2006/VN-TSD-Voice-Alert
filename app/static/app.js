@@ -181,7 +181,8 @@ function setBufferingState(isBuffering, text) {
     notice.hidden = false;
     if (noticeText) noticeText.textContent = text || `Đang đệm dữ liệu video…`;
 
-    // Cơ chế an toàn (Safety fallback): sau tối đa 2.2 giây tự giải phóng spinner nếu trễ mạng hoặc tới cuối video
+    // Cơ chế an toàn (Safety fallback): tự giải phóng spinner nếu trễ mạng quá lâu hoặc tới cuối video
+    const safetyTimeoutMs = Math.max(15000, Math.round((state.bufferAheadSec || 5.0) * 3500));
     state.bufferSafetyTimer = setTimeout(() => {
       if (state.isBuffering) {
         state.isBuffering = false;
@@ -191,7 +192,7 @@ function setBufferingState(isBuffering, text) {
           video.play().catch(() => {});
         }
       }
-    }, 2200);
+    }, safetyTimeoutMs);
   } else {
     notice.hidden = true;
   }
@@ -211,12 +212,38 @@ function checkBufferReady() {
   const hasEnoughBuffer = state.bufferMaxTimestamp >= targetBuffer - 0.25;
 
   if (hasEnoughBuffer || isDone) {
+    state.targetPlayTime = 0;
     setBufferingState(false);
     if (video && video.paused) {
       video.play().catch((err) => {
         console.warn("Autoplay video sau khi đệm bị chặn:", err);
       });
     }
+  }
+}
+
+function checkBufferUnderrun(mediaTime) {
+  if (state.isBuffering) return;
+  const video = $("result-video");
+  if (!video || video.paused || video.ended) return;
+
+  // Chỉ kiểm tra khi job video realtime đang xử lý
+  const isJobRunning = state.job && (state.job.status === "processing" || state.job.status === "queued");
+  if (!isJobRunning || !state.eventsSource) return;
+
+  const duration = (Number.isFinite(video.duration) && video.duration > 0)
+    ? video.duration
+    : (state.duration || 0);
+
+  // Nếu đã gần hết video (< 0.5s) hoặc backend đã xử lý tới cuối video thì không cần đệm
+  if (duration > 0 && state.bufferMaxTimestamp >= duration - 0.5) return;
+  if (duration > 0 && mediaTime >= duration - 0.5) return;
+
+  // Nếu video phát đuổi kịp vùng đệm đã xử lý (còn cách < 0.2s): Tạm dừng video để đệm thêm!
+  if (mediaTime >= state.bufferMaxTimestamp - 0.2) {
+    video.pause();
+    state.targetPlayTime = mediaTime;
+    setBufferingState(true, `Đang đệm ${state.bufferAheadSec || 5.0}s dữ liệu video…`);
   }
 }
 
@@ -1544,6 +1571,7 @@ async function startRealtimeVideoSession(job) {
 
         // ĐỒNG BỘ TUYỆT ĐỐI GIỌNG NÓI VÀ BOUNDING BOX
         checkAndTriggerSynchronizedAlerts(mediaTime);
+        checkBufferUnderrun(mediaTime);
       },
     });
     state.overlayRenderer.start();
@@ -1840,10 +1868,12 @@ function setupPlaybackSync(jobId, video) {
   const onPlay = () => sendSync({ playing: true });
   const onPause = () => sendSync({ playing: false });
   const onRateChange = () => sendSync({ playback_rate: video.playbackRate || 1.0 });
+  const onTimeUpdate = () => checkBufferUnderrun(video.currentTime || 0);
 
   video.addEventListener("play", onPlay, { signal });
   video.addEventListener("pause", onPause, { signal });
   video.addEventListener("ratechange", onRateChange, { signal });
+  video.addEventListener("timeupdate", onTimeUpdate, { signal });
 
   state.playbackSyncTimer = setInterval(() => {
     if (!video.paused && state.job && (state.job.status === "processing" || state.job.status === "queued")) {
