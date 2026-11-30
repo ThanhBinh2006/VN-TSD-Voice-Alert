@@ -109,7 +109,7 @@ TSD-Voice-Alert/
 │   ├── eval/                        # compute_metrics, confusion matrix, evaluate_detector, FPS
 │   ├── pipelines/                   # YoloPipeline/Detector, tracking
 │   ├── postprocess/                 # position, draw_layer, dedup, tts, merge_av
-│   ├── runtime/                     # batch, run_dir, pack, video_io
+│   ├── runtime/                     # run_dir, pack, video_io, scheduler, tracker
 │   └── utils/                       # io, seed
 ├── .env.example                     # Mẫu biến môi trường (Kaggle CLI, W&B)
 ├── CONTRIBUTING.md
@@ -367,7 +367,7 @@ pytest tests/test_preprocess.py tests/test_training_smoke.py -v
 6. Cờ CLI riêng lẻ                        (--data-root, --online/--no-online, --run-name)
 ```
 
-Các khóa trong [`configs/shared.yaml`](configs/shared.yaml) (`seed`, `data.*`, `train.batch_size`, `train.epochs`, `train.early_stopping_patience`, `train.amp`, `train.primary_metric`, `eval.*`) là **chuẩn bất biến chung** giữa hai pipeline — không ghi đè trong `configs/pipelines/*.yaml` để bảo đảm công bằng thực nghiệm.
+Các khóa trong [`configs/shared.yaml`](configs/shared.yaml) (`seed`, `data.*`, `train.batch_size`, `train.epochs`, `train.early_stopping_patience`, `train.amp`, `train.primary_metric`, `eval.*`) là **chuẩn bất biến dùng chung** — không ghi đè trong `configs/pipelines/*.yaml`.
 
 ---
 

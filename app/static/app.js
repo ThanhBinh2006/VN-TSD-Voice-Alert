@@ -341,14 +341,12 @@ function setVideoPlaybackRate(rate, syncBackend = true) {
 /* ------------------------------------------------------------------ điều khiển tốc độ & tự ngắt khi qua biển */
 
 function updateSpeedSelects(rate) {
-  for (const id of ["live-speed-select", "camera-speed-select"]) {
-    const sel = $(id);
-    if (!sel) continue;
-    for (const opt of sel.options) {
-      if (Math.abs(Number(opt.value) - rate) < 0.05) {
-        sel.value = opt.value;
-        break;
-      }
+  const sel = $("live-speed-select");
+  if (!sel) return;
+  for (const opt of sel.options) {
+    if (Math.abs(Number(opt.value) - rate) < 0.05) {
+      sel.value = opt.value;
+      break;
     }
   }
 }
@@ -365,15 +363,13 @@ function setVoicePlaybackRate(rate) {
 }
 
 function updateCutoffBtns(enabled) {
-  for (const id of ["live-cutoff-btn", "camera-cutoff-btn"]) {
-    const btn = $(id);
-    if (!btn) continue;
-    btn.setAttribute("aria-pressed", enabled ? "true" : "false");
-    btn.classList.toggle("active", enabled);
-    const span = btn.querySelector("span");
-    if (span) {
-      span.textContent = enabled ? "Qua biển: Tự ngắt" : "Qua biển: Đọc hết";
-    }
+  const btn = $("live-cutoff-btn");
+  if (!btn) return;
+  btn.setAttribute("aria-pressed", enabled ? "true" : "false");
+  btn.classList.toggle("active", enabled);
+  const span = btn.querySelector("span");
+  if (span) {
+    span.textContent = enabled ? "Qua biển: Tự ngắt" : "Qua biển: Đọc hết";
   }
 }
 
@@ -2745,18 +2741,6 @@ function setupPlayer() {
   const liveSpeedSelect = $("live-speed-select");
   if (liveSpeedSelect) {
     liveSpeedSelect.addEventListener("change", (e) => {
-      setVoicePlaybackRate(e.target.value);
-    });
-  }
-
-  // Khả năng tương thích cho stub camera nếu có
-  const camCutoffBtn = $("camera-cutoff-btn");
-  if (camCutoffBtn) {
-    camCutoffBtn.addEventListener("click", toggleCutoffOnPass);
-  }
-  const camSpeedSelect = $("camera-speed-select");
-  if (camSpeedSelect) {
-    camSpeedSelect.addEventListener("change", (e) => {
       setVoicePlaybackRate(e.target.value);
     });
   }

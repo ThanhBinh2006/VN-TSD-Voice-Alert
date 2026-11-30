@@ -130,8 +130,6 @@ def test_realtime_tts_controls_and_health_config(client) -> None:
     for element_id in (
         "live-cutoff-btn",
         "live-speed-select",
-        "camera-cutoff-btn",
-        "camera-speed-select",
     ):
         assert f'id="{element_id}"' in html
     for speed in ("1.0", "1.4", "1.8"):
