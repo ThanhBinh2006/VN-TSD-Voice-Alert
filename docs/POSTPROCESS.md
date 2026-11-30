@@ -319,7 +319,7 @@ Các chức năng chính:
 - Áp dụng TTL, thời gian Re-ID và giới hạn extrapolation/staleness để loại track cũ hoặc khôi phục track còn trong thời gian cho phép.
 - Tạo sự kiện track mất dấu để realtime service cập nhật trạng thái phiên.
 
-Trong realtime service hiện tại, optical flow được bật cho cả YOLO và Faster R-CNN. Các giá trị TTL/extrapolation được cấu hình riêng theo model trong `RealtimeSessionManager`; không nên xem chúng là cùng một tham số với `postprocess.dedup.lost_frames`.
+Trong realtime service hiện tại, optical flow được bật cho YOLO. Các giá trị TTL/extrapolation được cấu hình trong `RealtimeSessionManager`; không nên xem chúng là cùng một tham số với `postprocess.dedup.lost_frames`.
 
 **Lưu ý:** Optical flow chỉ ước lượng chuyển động của bounding box từ các đặc trưng ảnh còn nhìn thấy. Nó không khôi phục pixel bị che khuất và không thay thế detector.
 
@@ -368,7 +368,7 @@ Các giá trị dưới đây được đối chiếu với `configs/shared.yaml
 | Realtime TTS | `realtime.tts_max_queue_size` | 6 |
 | Realtime TTS | `realtime.tts_playback_rate` | 1.8 |
 
-**Phân biệt stride:** `inference.frame_stride` trong shared config là mặc định của pipeline xử lý media. Khi khởi tạo video realtime, `RealtimeSessionManager.start_video_session()` có thể dùng stride riêng theo model nếu caller không truyền giá trị: mặc định 12 cho YOLO và 20 cho Faster R-CNN. Vì vậy, không suy ra stride realtime từ riêng giá trị `inference.frame_stride`.
+**Phân biệt stride:** `inference.frame_stride` trong shared config là mặc định của pipeline xử lý media. Khi khởi tạo video realtime, `RealtimeSessionManager.start_video_session()` có thể dùng stride riêng nếu caller không truyền giá trị: mặc định 12 cho YOLO. Vì vậy, không suy ra stride realtime từ riêng giá trị `inference.frame_stride`.
 
 ## 4. Kiểm thử
 

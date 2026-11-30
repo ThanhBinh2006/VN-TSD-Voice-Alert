@@ -19,8 +19,7 @@ Web UI (app/) ── upload ──► (chạy nền) ──► process_media
         VideoWriter.write ─────────► merge_av.merge_audio_video ─► repo.finish_job (thời gian, số liệu)
 ```
 
-Hai mô hình được nạp qua `ts_alert/pipelines/__init__.py` (`get_detector`) nên phần còn lại của hệ thống
-không phụ thuộc YOLO hay Faster R-CNN.
+Mô hình được nạp qua `ts_alert/pipelines/__init__.py` (`get_detector`) một cách độc lập, tách rời logic suy luận với luồng xử lý media và cảnh báo.
 
 ## Sơ đồ Thiết kế Chi tiết (UML & Mermaid)
 

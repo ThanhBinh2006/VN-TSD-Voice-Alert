@@ -1,4 +1,4 @@
-"""Chạy W&B Sweep cho YOLO và Faster R-CNN theo cấu hình dự án."""
+"""Chạy W&B Sweep cho YOLO theo cấu hình dự án."""
 from __future__ import annotations
 
 import argparse

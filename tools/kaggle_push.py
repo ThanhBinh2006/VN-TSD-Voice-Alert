@@ -23,7 +23,7 @@ Ví dụ sử dụng:
     # 3. Kiểm tra trạng thái thực thi trên Kaggle:
     python -m tools.kaggle_push --status --pipeline yolo
 
-    # 4. Tải kết quả (run.zip, weights best.pt / best.pth) sau khi huấn luyện xong:
+    # 4. Tải kết quả (run.zip, weights best.pt) sau khi huấn luyện xong:
     python -m tools.kaggle_push --pull --pipeline yolo
 """
 from __future__ import annotations
@@ -439,7 +439,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--weights-name",
         default=None,
-        help="Tên file trọng số tự động sao chép vào models/<pipeline>/ khi dùng --pull (mặc định: best.pt hoặc best.pth)",
+        help="Tên file trọng số tự động sao chép vào models/<pipeline>/ khi dùng --pull (mặc định: best.pt)",
     )
     return parser
 

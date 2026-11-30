@@ -174,7 +174,7 @@ class Repository:
         # # TODO: Thành viên 5
         # raise NotImplementedError("TODO: Thành viên 5")
 
-    # TODO: Thành viên 5 — thêm các hàm đọc cho web (lịch sử, chi tiết job) và thống kê so sánh YOLO vs Faster R-CNN.
+    # Thêm các hàm đọc cho web (lịch sử, chi tiết job) và thống kê hiệu năng YOLO.
     def get_jobs(self, limit: int = 20, offset: int = 0, model_name: str | None = None, status: str | None = None,
                  ) -> list[dict]:
         """Lấy lịch sử job mới nhất, có phân trang và lọc tuỳ chọn."""
@@ -230,7 +230,7 @@ class Repository:
             ).fetchall()]
 
     def get_model_stats(self) -> dict[str, dict[str, int | float | None]]:
-        """Tổng hợp số liệu theo model để hỗ trợ so sánh YOLO và Faster R-CNN.
+        """Tổng hợp số liệu theo model.
 
         Các chỉ số thời gian trung bình chỉ tính trên job có status='done'.
         Detection và số lần phát giọng nói cũng chỉ tính từ các job đã hoàn tất,

@@ -918,31 +918,3 @@ def test_evaluate_detector_respects_eval_metrics(
     cfg["eval"]["metrics"] = ["invalid_metric"]
     with pytest.raises(ValueError):
         evaluate.evaluate_detector(StaticDetector(), cfg)
-
-
-def test_color_jitter_respects_zero_hsv_v() -> None:
-    """Chỉ thay đổi hue khi hsv_s và hsv_v đều bằng 0."""
-    from torchvision.transforms import ColorJitter
-
-    from ts_alert.data.preprocess_online import build_online_transforms
-
-    transforms = build_online_transforms(
-        {
-            "online_preprocess": {
-                "enabled": True,
-                "hsv_h": 0.02,
-                "hsv_s": 0.0,
-                "hsv_v": 0.0,
-            }
-        },
-        "torchvision",
-    )
-    jitter = next(
-        transform
-        for transform in transforms.transforms
-        if isinstance(transform, ColorJitter)
-    )
-    assert jitter.brightness is None
-    assert jitter.contrast is None
-    assert jitter.saturation is None
-    assert jitter.hue == pytest.approx((-0.02, 0.02))

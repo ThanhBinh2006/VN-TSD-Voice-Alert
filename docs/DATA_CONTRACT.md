@@ -3,12 +3,12 @@
 Những điều nhóm **phải tuân thủ** để các phần ghép được với nhau. Ngoài các điều này, mỗi thành viên được tự do
 thiết kế bên trong phần của mình (cấu trúc DB, giao diện web, thuật toán...). Kiểu khai báo: `ts_alert/types.py`.
 
-## 1. Đầu ra `predict(frame)` của YOLO và Faster R-CNN
+## 1. Đầu ra `predict(frame)` của YOLO
 ```python
 [{"bbox": [x1, y1, x2, y2], "label": str, "class_id": int, "confidence": float}]
 ```
 - `frame`: ndarray BGR (H, W, 3), **ảnh gốc** (không phải ảnh đã letterbox).
-- `bbox`: pixel theo ảnh gốc. `class_id` theo `configs/classes.csv` (**không** tính background của Faster R-CNN).
+- `bbox`: pixel theo ảnh gốc. `class_id` theo `configs/classes.csv`.
 - Không phát hiện gì -> trả `[]`.
 
 ## 2. `position.add_positions` (Thành viên 4)
@@ -45,5 +45,5 @@ Tự do framework và giao diện. Tối thiểu: upload ảnh/video + chọn mo
 
 ## 8. Quy tắc cấu hình
 - `seed`, `data.*`, `train.batch_size`, `train.early_stopping_patience`, `train.amp`, `train.primary_metric`, `eval.*` chỉ đặt trong `configs/shared.yaml`.
-- `train.batch_size` là **tổng** trên mọi GPU: Faster R-CNN (DDP) dùng `per_rank_batch`; YOLO truyền nguyên tổng.
-- Hai mô hình dùng chung split trong `data/processed` và chung bộ chỉ số `mAP50-95, mAP50, mAP75, AR100`.
+- `train.batch_size` là **tổng** trên mọi GPU.
+- Bộ chỉ số đánh giá gồm `mAP50-95, mAP50, mAP75, AR100`.

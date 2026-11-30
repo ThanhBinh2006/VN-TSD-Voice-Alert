@@ -23,7 +23,7 @@ flowchart LR
     subgraph System ["Hệ thống Web Demo TSD Voice Alert"]
         UC1(["Tải lên Video đường sá"])
         UC2(["Cấu hình bước nhảy đọc frame (frame_stride)"])
-        UC3(["Lựa chọn mô hình nhận diện (YOLO / Faster R-CNN)"])
+        UC3(["Cấu hình mô hình nhận diện (YOLO)"])
         UC4(["Xem phát Video mượt mà (30/60 FPS Hardware Player)"])
         UC5(["Xem Bounding Box & Nhãn tiếng Việt trên Canvas"])
         UC6(["Nghe cảnh báo giọng nói đồng bộ cùng khung hình"])
@@ -86,7 +86,7 @@ sequenceDiagram
 
     loop Đệm trước 5 giây dữ liệu (t = 0.0s đến 5.0s)
         Worker->>Worker: Giải mã frame theo frame_stride
-        Worker->>Worker: Suy luận biển báo (YOLO / Faster R-CNN)
+        Worker->>Worker: Suy luận biển báo (YOLO)
         opt Phát hiện biển báo mới
             Worker->>Worker: Tổng hợp giọng nói TTS (gTTS / pyttsx3)
         end
@@ -182,7 +182,7 @@ flowchart TD
     WaitAhead --> ReadClock
     CheckAhead -->|"Trễ hơn playhead quá 1.5s"| SkipBehind[Nhảy cóc bắt kịp playhead - skip_behind]
     SkipBehind --> ReadClock
-    CheckAhead -->|"Trong khoảng 0s đến 5s"| RunModel[Chạy suy luận YOLO / Faster R-CNN]
+    CheckAhead -->|"Trong khoảng 0s đến 5s"| RunModel[Chạy suy luận YOLO]
 
     RunModel --> CalcPos[Xác định vị trí làn đường: Trái / Trước / Phải]
     CalcPos --> TrackDedup[Theo dõi đối tượng & Chống lặp cảnh báo]

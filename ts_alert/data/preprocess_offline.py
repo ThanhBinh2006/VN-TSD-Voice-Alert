@@ -1,4 +1,4 @@
-"""Tiền xử lý offline dataset cho Faster R-CNN và YOLO (TSD-Voice-Alert).
+"""Tiền xử lý offline dataset cho YOLO (TSD-Voice-Alert).
 
 Quy trình:
   - Lọc bounding box nhỏ trên canvas đích, mặc định 640x640.

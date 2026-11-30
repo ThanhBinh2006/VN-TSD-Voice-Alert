@@ -3,14 +3,12 @@
 [![Python](https://img.shields.io/badge/Python-3.10%20--%203.13-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.9.1-EE4C2C?logo=pytorch&logoColor=white)](requirements.txt)
 [![YOLO26m](https://img.shields.io/badge/Ultralytics-YOLO26m-00FFFF)](configs/pipelines/yolo.yaml)
-[![Faster R-CNN](https://img.shields.io/badge/torchvision-Faster%20R--CNN%20R50-orange)](configs/pipelines/faster_rcnn.yaml)
 [![W&B](https://img.shields.io/badge/Tracking-Weights%20%26%20Biases-FFBE00?logo=weightsandbiases&logoColor=black)](configs/shared.yaml)
 
 Hệ thống mô phỏng hỗ trợ lái xe nâng cao (**ADAS**) cho phép phát hiện **90 loại biển báo giao thông Việt Nam** từ ảnh/video và **cảnh báo bằng giọng nói tiếng Việt** đúng thời điểm biển xuất hiện theo vị trí làn (`trái` / `trước mặt` / `phải`).
 
-Dự án huấn luyện, tinh chỉnh siêu tham số và đối sánh công bằng hai họ mô hình phát hiện đối tượng trên **cùng một bộ dữ liệu chuẩn hóa không rò rỉ**:
+Dự án huấn luyện và tinh chỉnh siêu tham số mô hình phát hiện đối tượng trên **bộ dữ liệu chuẩn hóa không rò rỉ**:
 - **YOLO26m** (One-stage detector, tối ưu tốc độ thời gian thực) — [`ultralytics`](ts_alert/pipelines/yolo/)
-- **Faster R-CNN ResNet-50 FPN** (Two-stage detector, hỗ trợ DDP đa GPU) — [`torchvision`](ts_alert/pipelines/faster_rcnn/)
 
 ---
 
@@ -71,10 +69,9 @@ TSD-Voice-Alert/
 │   └── templates/index.html         # Giao diện người dùng
 ├── configs/
 │   ├── classes.csv                  # 83 lớp biển báo Việt Nam (id, name, tts_text)
-│   ├── shared.yaml                  # Cấu hình BẤT BIẾN dùng chung cho cả hai mô hình
+│   ├── shared.yaml                  # Cấu hình BẤT BIẾN dùng chung
 │   ├── pipelines/
-│   │   ├── yolo.yaml                # Kế thừa shared.yaml; cấu hình YOLO26m
-│   │   └── faster_rcnn.yaml         # Kế thừa shared.yaml; cấu hình Faster R-CNN
+│   │   └── yolo.yaml                # Kế thừa shared.yaml; cấu hình YOLO26m
 │   └── runtime/
 │       ├── local.yaml               # Thiết bị, số GPU, workers cho máy cá nhân
 │       └── kaggle.yaml              # Cấu hình 2× T4 GPU & đường dẫn /kaggle/...
@@ -83,15 +80,13 @@ TSD-Voice-Alert/
 │   ├── DATA_CONTRACT.md
 │   └── DATA_ANALYSIS_AND_PREPROCESSING.md
 ├── models/
-│   ├── yolo/                        # Trọng số YOLO tốt nhất (best.pt)
-│   └── faster_rcnn/                 # Trọng số Faster R-CNN tốt nhất (best.pth)
+│   └── yolo/                        # Trọng số YOLO tốt nhất (best.pt)
 ├── notebooks/
 │   ├── 00_kaggle_train.ipynb        # Pipeline tự động chạy toàn bộ trên Kaggle
 │   ├── 01_data_analysis.ipynb       # EDA tương tác
 │   ├── 02_preprocess_offline.ipynb  # Tiền xử lý offline & lưu Kaggle dataset cache
-│   ├── 03_train_faster_rcnn.ipynb   # Train / Eval Faster R-CNN
 │   ├── 04_train_yolo.ipynb          # Train / Eval YOLO26m
-│   └── 05_demo_pipeline.ipynb       # Demo end-to-end & đối chiếu 2 mô hình
+│   └── 05_demo_pipeline.ipynb       # Demo end-to-end
 ├── tests/                           # Bộ kiểm thử tự động (pytest)
 ├── tools/
 │   ├── dataset_viewer_gui.py        # GUI duyệt xem ảnh & bounding box theo class
@@ -112,9 +107,9 @@ TSD-Voice-Alert/
 │   │   └── helpers/                 # Crop an toàn lớp thiểu số & split theo cụm
 │   ├── db/                          # SQLite schema & Repository (ResultStore)
 │   ├── eval/                        # compute_metrics, confusion matrix, evaluate_detector, FPS
-│   ├── pipelines/                   # YoloPipeline/Detector, FasterRCNNPipeline/Detector, tracking
+│   ├── pipelines/                   # YoloPipeline/Detector, tracking
 │   ├── postprocess/                 # position, draw_layer, dedup, tts, merge_av
-│   ├── runtime/                     # batch (per_rank_batch), run_dir, pack, video_io
+│   ├── runtime/                     # batch, run_dir, pack, video_io
 │   └── utils/                       # io, seed
 ├── .env.example                     # Mẫu biến môi trường (Kaggle CLI, W&B)
 ├── CONTRIBUTING.md
@@ -197,7 +192,7 @@ cp .env.example .env    # PowerShell: Copy-Item .env.example .env
 
 ### 5.1. Chạy Web App (`localhost`)
 
-Đặt trọng số đã train vào `models/yolo/best.pt` và/hoặc `models/faster_rcnn/best.pth` (xem mục [5.7](#57-huấn-luyện--tải-weights-từ-kaggle-2x-gpu-t4)), sau đó khởi chạy Flask server:
+Đặt trọng số đã train vào `models/yolo/best.pt` (xem mục [5.7](#57-huấn-luyện--tải-weights-từ-kaggle-2x-gpu-t4)), sau đó khởi chạy Flask server:
 
 ```bash
 # Chạy chế độ đầy đủ (model thật + tự động dùng SQLite nếu sẵn sàng)
@@ -218,7 +213,7 @@ Mở trình duyệt tại: `http://127.0.0.1:5000`
 | Method | Endpoint | Mô tả |
 |---|---|---|
 | `GET` | `/api/health` | Kiểm tra trạng thái server, model và store (`sqlite` / `memory`) |
-| `POST` | `/api/jobs` | Upload ảnh/video (`form-data`: `file`, `model=yolo\|faster_rcnn`) |
+| `POST` | `/api/jobs` | Upload ảnh/video (`form-data`: `file`, `model=yolo`) |
 | `GET` | `/api/jobs` | Danh sách các job xử lý (`?limit=50&offset=0`) |
 | `GET` | `/api/jobs/<id>` | Trạng thái, `% tiến độ`, `fps`, `eta_sec`, thời gian & số liệu |
 | `GET` | `/api/jobs/<id>/detections` | Danh sách bounding box + nhãn + vị trí làn |
@@ -238,8 +233,8 @@ Xử lý end-to-end từ ảnh/video đầu vào sang ảnh/video đã vẽ boun
 # Dùng YOLO26m
 python -m tools.run_pipeline --input sample.mp4 --model yolo
 
-# Dùng Faster R-CNN và chỉ định thư mục xuất + ghi đè ngưỡng tin cậy
-python -m tools.run_pipeline --input road.jpg --model faster_rcnn --out-dir outputs/demo --set inference.conf_threshold=0.35
+# Chỉ định thư mục xuất + ghi đè ngưỡng tin cậy
+python -m tools.run_pipeline --input road.jpg --model yolo --out-dir outputs/demo --set inference.conf_threshold=0.35
 ```
 
 ---
@@ -264,10 +259,9 @@ python -m analysis.eda --data-root data/processed
 
 ### 5.4. Huấn luyện mô hình trên Local hoặc Multi-GPU (DDP)
 
-> **Lưu ý DDP**:
+> **Lưu ý**:
 > - **YOLO26m**: Ultralytics tự quản lý đa GPU qua `num_gpus` — luôn chạy trực tiếp bằng `python -m tools.run_train` (**không** bọc qua `torchrun`).
-> - **Faster R-CNN**: Hỗ trợ cả 1 GPU/CPU (`python -m ...`) và đa GPU qua `torchrun`.
-> - **Batch size**: `train.batch_size` và `eval.batch_size` trong `configs/shared.yaml` luôn là **tổng trên tất cả GPU** (Faster R-CNN tự chia bằng `per_rank_batch`).
+> - **Batch size**: `train.batch_size` và `eval.batch_size` trong `configs/shared.yaml` là tổng trên tất cả GPU.
 
 ```bash
 # --- YOLO26m ---
@@ -277,20 +271,13 @@ python -m tools.run_train --pipeline yolo --runtime local --no-online
 # Bật online_preprocess (mosaic, mixup, HSV, partial occlusion) và đặt tên run
 python -m tools.run_train --pipeline yolo --runtime local --online --run-name yolo_online_exp
 
-# --- Faster R-CNN ResNet-50 FPN ---
-# Train 1 GPU / CPU trên local
-python -m tools.run_train --pipeline faster_rcnn --runtime local --no-online
-
-# Train DDP 2 GPU (ví dụ runtime kaggle.yaml hoặc server 2 GPU)
-torchrun --nproc_per_node=2 -m tools.run_train --pipeline faster_rcnn --runtime configs/runtime/kaggle.yaml --no-online
-
 # --- Ghi đè nhanh bất kỳ tham số nào qua CLI ---
 python -m tools.run_train --pipeline yolo --runtime local --data-root data/processed \
     --set train.epochs=50 train.lr=0.005 train.require_wandb=true
 ```
 
 Mỗi lần chạy sẽ tạo thư mục `outputs/<pipeline>/<run_name>/` chứa:
-- Checkpoint tốt nhất (`weights/best.pt` hoặc `best.pth`) chọn theo `mAP50-95` và đánh dấu `* BEST` trong log.
+- Checkpoint tốt nhất (`weights/best.pt`) chọn theo `mAP50-95` và đánh dấu `* BEST` trong log.
 - Biểu đồ & log chuẩn hóa: `results.csv`, `metrics_history.json`, `summary.json`, `training_curves.png`, `confusion_matrix.png`, `confusion_matrix.json`, `metrics.json` (khi `eval.auto_eval_test: true`).
 
 ---
@@ -302,11 +289,9 @@ Cần cấu hình `WANDB_API_KEY` trong `.env` (hoặc Kaggle Secrets). Các kh�
 ```bash
 # Xem trước JSON cấu hình sweep (không kết nối W&B)
 python -m tools.run_sweep --pipeline yolo --dry-run
-python -m tools.run_sweep --pipeline faster_rcnn --dry-run
 
 # Chạy W&B Sweep thực tế (mặc định method: bayes, count: 10 từ shared.yaml)
 python -m tools.run_sweep --pipeline yolo --runtime local --count 10
-python -m tools.run_sweep --pipeline faster_rcnn --runtime configs/runtime/kaggle.yaml --count 10
 
 # Tiếp tục vào một sweep_id có sẵn
 python -m tools.run_sweep --pipeline yolo --sweep-id <entity>/<project>/<sweep_id> --count 5
@@ -321,7 +306,6 @@ python -m tools.run_sweep --pipeline yolo --sweep-id <entity>/<project>/<sweep_i
 ```bash
 # Đánh giá lại checkpoint tốt nhất trên tập Test (tính mAP50-95, mAP50, mAP75, AR100, P/R/F1, FPS)
 python -m tools.run_eval --pipeline yolo --runtime local --run-dir outputs/yolo/<run_id>
-python -m tools.run_eval --pipeline faster_rcnn --runtime local --run-dir outputs/faster_rcnn/<run_id>
 
 # Nén toàn bộ log, biểu đồ và checkpoint của một run thành run.zip
 python -m tools.pack_outputs --run-dir outputs/yolo/<run_id>
@@ -335,26 +319,24 @@ python -m tools.pack_outputs --run-dir outputs/yolo/<run_id>
 Sau khi cấu hình `KAGGLE_USERNAME`, `KAGGLE_KEY`, `KAGGLE_DATASET` (và `WANDB_API_KEY` nếu bật W&B cho kernel private) trong `.env`:
 
 ```bash
-# 1. Đẩy notebook lên Kaggle và kích hoạt chạy GPU (pipeline: eda | preprocess | faster_rcnn | yolo | demo)
+# 1. Đẩy notebook lên Kaggle và kích hoạt chạy GPU (pipeline: eda | preprocess | yolo | demo)
 python -m tools.kaggle_push --pipeline preprocess --dataset <user>/vietnamese-traffic-signs
 python -m tools.kaggle_push --pipeline yolo --dataset <user>/tsd-voice-alert-preprocessed-data
-python -m tools.kaggle_push --pipeline faster_rcnn --dataset <user>/tsd-voice-alert-preprocessed-data
 
 # 2. Kiểm tra trạng thái chạy trên Kaggle
 python -m tools.kaggle_push --status --pipeline yolo
 
-# 3. Tải output về máy (tự động copy best.pt / best.pth vào models/<pipeline>/)
+# 3. Tải output về máy (tự động copy best.pt vào models/<pipeline>/)
 python -m tools.kaggle_push --pull --pipeline yolo
-python -m tools.kaggle_push --pull --pipeline faster_rcnn
 ```
 
 #### Cách B: Chạy trực tiếp trên giao diện Notebook Kaggle
 Cài đặt Notebook: **Accelerator = GPU T4 ×2**, **Internet = On**, dùng theo thứ tự:
 1. [`notebooks/01_data_analysis.ipynb`](notebooks/01_data_analysis.ipynb): phân tích EDA.
 2. [`notebooks/02_preprocess_offline.ipynb`](notebooks/02_preprocess_offline.ipynb) (Add Data `maitam/vietnamese-traffic-signs`): tạo `data/processed/`, lưu Output thành Kaggle Dataset dùng chung.
-3. [`notebooks/03_train_faster_rcnn.ipynb`](notebooks/03_train_faster_rcnn.ipynb) hoặc [`notebooks/04_train_yolo.ipynb`](notebooks/04_train_yolo.ipynb): Add Input dataset ở bước 2, chỉnh biến tại mục 2 (bao gồm `ONLINE` hoặc `SWEEP_ENABLED`) rồi chạy hết notebook.
+3. [`notebooks/04_train_yolo.ipynb`](notebooks/04_train_yolo.ipynb): Add Input dataset ở bước 2, chỉnh biến tại mục 2 (bao gồm `ONLINE` hoặc `SWEEP_ENABLED`) rồi chạy hết notebook.
 4. Hoặc chạy nhanh cả quy trình trong [`notebooks/00_kaggle_train.ipynb`](notebooks/00_kaggle_train.ipynb) và thử nghiệm end-to-end bằng [`notebooks/05_demo_pipeline.ipynb`](notebooks/05_demo_pipeline.ipynb).
-5. Tải `run.zip` từ tab Output, đặt `best.pt` vào `models/yolo/` và `best.pth` vào `models/faster_rcnn/` để dùng cho Web App / CLI.
+5. Tải `run.zip` từ tab Output, đặt `best.pt` vào `models/yolo/` để dùng cho Web App / CLI.
 
 ---
 
@@ -413,14 +395,14 @@ Danh sách đầy đủ tại [`requirements.txt`](requirements.txt).
 
 > Bảng dưới đây sẽ được cập nhật đầy đủ sau đợt huấn luyện chính thức 100 epochs trên **Kaggle 2× GPU T4** (`configs/shared.yaml`).
 
-| Chỉ số (tập Test — 371 ảnh, 829 box) | YOLO26m | Faster R-CNN R50-FPN |
-|---| :---: | :---: |
-| `mAP50-95` *(metric chính)* | *Chờ chạy Kaggle* | *Chờ chạy Kaggle* |
-| `mAP50` | *Chờ chạy Kaggle* | *Chờ chạy Kaggle* |
-| `mAP75` | *Chờ chạy Kaggle* | *Chờ chạy Kaggle* |
-| `AR100` | *Chờ chạy Kaggle* | *Chờ chạy Kaggle* |
-| `Precision / Recall / F1` | *Chờ chạy Kaggle* | *Chờ chạy Kaggle* |
-| Tốc độ suy luận (FPS — GPU / CPU) | *Chờ đo đạc* | *Chờ đo đạc* |
+| Chỉ số (tập Test — 371 ảnh, 829 box) | YOLO26m |
+| :--- | :--- |
+| `mAP50-95` *(metric chính)* | *Chờ chạy Kaggle* |
+| `mAP50` | *Chờ chạy Kaggle* |
+| `mAP75` | *Chờ chạy Kaggle* |
+| `AR100` | *Chờ chạy Kaggle* |
+| `Precision / Recall / F1` | *Chờ chạy Kaggle* |
+| Tốc độ suy luận (FPS — GPU / CPU) | *Chờ đo đạc* |
 
 ---
 
@@ -428,8 +410,8 @@ Danh sách đầy đủ tại [`requirements.txt`](requirements.txt).
 
 | Thành viên | Vai trò | Nhánh Git | Phạm vi phụ trách |
 | :--- | :--- | :--- | :--- |
-| **Thành viên 1** | Data & YOLO26m | `data-yolo` | `analysis/`, `ts_alert/data/`, `ts_alert/pipelines/yolo/`, `configs/pipelines/yolo.yaml`, `configs/shared.yaml` |
-| **Thành viên 2** | Faster R-CNN & Đánh giá | `faster-rcnn` | `ts_alert/pipelines/faster_rcnn/`, `ts_alert/eval/`, `configs/pipelines/faster_rcnn.yaml` |
+| **Thành viên 1** | Data & Preprocessing | `data-prep` | `analysis/`, `ts_alert/data/`, `configs/shared.yaml` |
+| **Thành viên 2** | YOLO26m & Đánh giá | `model-yolo` | `ts_alert/pipelines/yolo/`, `ts_alert/eval/`, `configs/pipelines/yolo.yaml` |
 | **Thành viên 3** | Backend & Web UI | `backend-ui` | `app/`, `ts_alert/runtime/video_io.py` |
 | **Thành viên 4** | Layer & Voice | `layer-voice` | `ts_alert/postprocess/` |
 | **Thành viên 5** | DB, Docs & Tích hợp | `db-docs` | `ts_alert/db/`, `docs/`, báo cáo, slide |
@@ -446,7 +428,7 @@ pytest tests/ -q
 
 # 3. Commit theo Conventional Commits (feat / fix / docs / refactor / test)
 git status
-git add ts_alert/ configs/   # tuyệt đối KHÔNG add data/, outputs/, models/*.pt, models/*.pth, *.db, .env
+git add ts_alert/ configs/   # tuyệt đối KHÔNG add data/, outputs/, models/*.pt, *.db, .env
 git commit -m "feat: mo ta ngan gon thay doi"
 git push -u origin <nhanh-cua-ban>
 ```
@@ -458,6 +440,5 @@ git push -u origin <nhanh-cua-ban>
 ## 10. Tài liệu tham khảo
 
 1. Redmon et al., *You Only Look Once: Unified, Real-Time Object Detection*, CVPR 2016.
-2. Ren et al., *Faster R-CNN: Towards Real-Time Object Detection with Region Proposal Networks*, NeurIPS 2015.
-3. Ultralytics YOLO Documentation: https://docs.ultralytics.com
-4. Bộ dữ liệu biển báo giao thông Việt Nam (Kaggle): https://www.kaggle.com/datasets/maitam/vietnamese-traffic-signs
+2. Ultralytics YOLO Documentation: https://docs.ultralytics.com
+3. Bộ dữ liệu biển báo giao thông Việt Nam (Kaggle): https://www.kaggle.com/datasets/maitam/vietnamese-traffic-signs

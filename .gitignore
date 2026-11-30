@@ -3,7 +3,6 @@ data/raw_balanced/
 data/processed/
 outputs/
 models/yolo/*.pt
-models/faster_rcnn/*.pth
 *.db
 __pycache__/
 .pytest_cache/

@@ -1,16 +1,15 @@
-# Owner: Cả nhóm (Thành viên 1 giữ file này).
-# Cấu hình BẤT BIẾN dùng chung cho cả hai mô hình để so sánh công bằng.
+# Owner: Cả nhóm.
+# Cấu hình chuẩn dùng cho pipeline huấn luyện và đánh giá mô hình YOLO.
 # Các file trong configs/pipelines/ KHÔNG được ghi đè: seed, data.*, train.batch_size, train.epochs, eval.batch_size, train.primary_metric.
 seed: 42
 
 data:
   root: null                    # thư mục processed dùng để train/eval; null = paths.processed_dir.
                                 # Trên Kaggle: đặt đường dẫn dataset đã gắn (Add Input) qua notebook / --data-root.
-  image_size: 640               # letterbox 640x640 cho cả hai mô hình
+  image_size: 640               # letterbox 640x640
   pad_value: 0
   split: {train: 0.6, val: 0.2, test: 0.2}   # 60% Train, 20% Val, 20% Test
-  num_classes: null             # TODO: số lớp biển báo của dataset. Để null thì đếm từ configs/classes.csv.
-                                # Faster R-CNN: box predictor = num_classes + 1 (thêm background).
+  num_classes: null             # Số lớp biển báo của dataset. Để null thì đếm từ configs/classes.csv.
   blur_threshold: 10.0          # Ngưỡng Laplacian variance xác định ảnh mờ (hạ từ 100 xuống 50 để tránh gán nhầm ảnh đường sá bình thường)
   dark_threshold: 85.0          # Ngưỡng Grayscale mean xác định ảnh tối
 
@@ -19,10 +18,9 @@ preprocess:
   aug_blur: true                # Bật làm mờ Gaussian Blur nhẹ (15%, sigma 0.25-0.50) khi augment tập Train
 
 train:
-  # TỔNG batch trên tất cả GPU. Faster R-CNN (DDP) phải chia bằng ts_alert.runtime.batch.per_rank_batch;
-  # YOLO truyền nguyên tổng để Ultralytics tự chia GPU.
+  # TỔNG batch trên tất cả GPU. YOLO truyền nguyên tổng để Ultralytics tự chia GPU.
   batch_size: 32
-  epochs: 100                    # Thống nhất số epoch mặc định cho cả hai mô hình (chỉnh theo thực nghiệm hoặc override)
+  epochs: 100                    # Thống nhất số epoch mặc định (chỉnh theo thực nghiệm hoặc override)
   early_stopping_patience: 10   # early stopping (epoch)
   amp: true                     # mixed precision
   primary_metric: mAP50-95
@@ -30,7 +28,7 @@ train:
   require_wandb: false          # true = bắt buộc log lên W&B (khi đó phải điền mục project bên dưới)
 
 eval:
-  batch_size: 32                # TỔNG trên mọi GPU, hai pipeline phải giống nhau
+  batch_size: 32                # TỔNG trên mọi GPU
   split: test
   auto_eval_test: true          # true = fit() tự đánh giá tập Test sau khi huấn luyện xong
   metrics: [mAP50-95, mAP50, mAP75, AR100]

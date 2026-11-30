@@ -9,7 +9,7 @@ Tài liệu mô tả chi tiết 2 quy trình cốt lõi thuộc giai đoạn chu
 ## 1. Danh mục 83 Lớp Biển báo & Ngữ âm Cảnh báo (`configs/classes.csv`)
 
 Hệ thống quản lý thống nhất 83 lớp biển báo giao thông Việt Nam theo quy chuẩn **QCVN 41:2019/BGTVT** (bao gồm 82 lớp biển báo tiêu chuẩn và lớp 82: Biển báo khác - Other), được định nghĩa tại `configs/classes.csv` với 3 trường thông tin:
-- `id`: Mã lớp (0 - 82) sử dụng thống nhất cho cả YOLO và Faster R-CNN (Faster R-CNN tự động đánh số background = 83 ở head phân loại).
+- `id`: Mã lớp (0 - 82) sử dụng thống nhất cho pipeline YOLO.
 - `name`: Tên tiếng Việt chính quy của biển báo.
 - `tts_text`: Chuỗi ngữ âm tiếng Việt tự nhiên dùng để đọc cảnh báo qua giọng nói (TTS engine: `gTTS` hoặc `pyttsx3`), ví dụ:
   - Lớp 0: `"cấm đi ngược chiều"`
@@ -176,5 +176,5 @@ Song song với quy trình tiền xử lý, pipeline YOLO26m (Ultralytics 8.4.17
    - `YoloPipeline.fit()`: Đọc `data/processed/data.yaml`, cấu hình tổng batch, kích thước ảnh $640\times 640$, seed 42, lưu nhật ký theo dõi vào thư mục chuẩn `outputs/yolo/<run_name>/`, tự động lưu checkpoint tốt nhất vào `models/yolo/best.pt`.
 4. **Online Augmentation (`ts_alert/data/preprocess_online.py`)**:
    - `build_online_transforms(cfg, backend="ultralytics")`:
-     - Khi `online_preprocess.enabled = false`: Tắt triệt để toàn bộ mosaic, mixup, fliplr, hsv jitter mặc định của Ultralytics nhằm bảo đảm tính công bằng tuyệt đối khi so sánh thực nghiệm với Faster R-CNN trên tập offline letterbox.
+     - Khi `online_preprocess.enabled = false`: Tắt triệt để toàn bộ mosaic, mixup, fliplr, hsv jitter mặc định của Ultralytics nhằm bảo đảm huấn luyện thuần túy trên tập offline letterbox.
      - Khi `online_preprocess.enabled = true`: Kích hoạt mosaic (1.0), mixup (0.15), jitter tỉ lệ và tắt `hflip` (vì biển báo có ý nghĩa định hướng trái/phải).
