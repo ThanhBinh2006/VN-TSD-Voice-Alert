@@ -391,9 +391,7 @@ a {
 .models {
   flex: 1;
   min-width: 280px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  display: flex;
   margin: 0;
   padding: 4px;
   border: 0;
@@ -403,6 +401,7 @@ a {
 }
 
 .segment {
+  flex: 1;
   position: relative;
   display: flex;
   align-items: baseline;
@@ -433,11 +432,6 @@ a {
 
 .segment-name {
   font-weight: 500;
-}
-
-.segment-desc {
-  font-size: .8125rem;
-  opacity: .75;
 }
 
 .upload-row .button {
