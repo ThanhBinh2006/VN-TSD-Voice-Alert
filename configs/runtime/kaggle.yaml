@@ -1,7 +1,7 @@
 # Chạy huấn luyện chính thức trên Kaggle (Notebook: Accelerator = GPU T4 x2, Internet = On)
 runtime: kaggle
 device: cuda
-num_gpus: 2                     # torchrun --nproc_per_node=2
+num_gpus: 2                     # 2x GPU T4 (device=[0, 1])
 workers: 4
 paths:
   raw_dir: /kaggle/input/vietnamese-traffic-signs   # TODO: kiểm tra đúng tên sau khi Add Data -> maitam/vietnamese-traffic-signs

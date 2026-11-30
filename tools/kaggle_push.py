@@ -157,7 +157,6 @@ def resolve_notebook_path(pipeline: str, notebook: str | Path | None = None) -> 
     candidates = [
         PROJECT_ROOT / "notebooks" / mapped if mapped else None,
         PROJECT_ROOT / "notebooks" / f"04_train_{pipeline}.ipynb",
-        PROJECT_ROOT / "notebooks" / f"03_train_{pipeline}.ipynb",
     ]
     for cand in candidates:
         if cand is not None and cand.is_file():
