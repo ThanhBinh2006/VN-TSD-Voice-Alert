@@ -22,6 +22,7 @@ from numpy.typing import NDArray
 
 from ts_alert.db.interface import ResultStore
 from ts_alert.postprocess import draw_layer, position, tts
+from ts_alert.postprocess.context_refiner import build_context_refiner
 from ts_alert.postprocess.dedup import Deduplicator
 from ts_alert.runtime import video_io
 from ts_alert.types import Detection
@@ -442,6 +443,7 @@ class SynchronizedPipeline:
         self.store = store
         self.audio_dir = Path(audio_dir)
         self.annotator = annotator or TrafficSignAnnotator()
+        self.refiner = build_context_refiner(self.cfg)
         self._processing_lock = threading.Lock()
 
     def _process_frame(
@@ -461,6 +463,8 @@ class SynchronizedPipeline:
             copy.deepcopy(detection)
             for detection in self.detector.predict(frame)
         ]
+        if self.refiner is not None and len(detections) > 1:
+            detections = self.refiner.refine(detections)
         for det in detections:
             if "label" not in det:
                 cls_info = self.classes.get(det.get("class_id", -1))

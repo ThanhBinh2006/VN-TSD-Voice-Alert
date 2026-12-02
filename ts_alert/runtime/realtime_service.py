@@ -20,6 +20,10 @@ import numpy as np
 
 from ts_alert.config.resolve import resolve_path
 from ts_alert.postprocess import position, tts
+from ts_alert.postprocess.context_refiner import (
+    ContextRefiner,
+    build_context_refiner,
+)
 from ts_alert.postprocess.tts_worker import AsyncTTSWorker
 from ts_alert.runtime.cpu_opt import (
     prepare_runtime_detector,
@@ -624,6 +628,35 @@ class RealtimeSessionManager:
         return payload
 
     @staticmethod
+    def _refine_raw(
+        raw: Any,
+        refiner: ContextRefiner | None,
+    ) -> Any:
+        """Áp dụng ContextRefiner không làm biến đổi danh sách detection gốc."""
+        if refiner is None or not refiner.enabled or not isinstance(raw, list):
+            return raw
+        dict_indices = [
+            idx for idx, item in enumerate(raw) if isinstance(item, dict)
+        ]
+        if len(dict_indices) <= 1:
+            return raw
+        copied: list[Any] = []
+        for idx in dict_indices:
+            item = dict(raw[idx])
+            if isinstance(item.get("candidates"), list):
+                item["candidates"] = [
+                    dict(cand)
+                    for cand in item["candidates"]
+                    if isinstance(cand, dict)
+                ]
+            copied.append(item)
+        refined = refiner.refine(copied)
+        merged = list(raw)
+        for pos_idx, item in zip(dict_indices, refined):
+            merged[pos_idx] = item
+        return merged
+
+    @staticmethod
     def _sanitize(
         raw: Any,
         width: int,
@@ -680,6 +713,7 @@ class RealtimeSessionManager:
                     return
 
             raw_detector = self._detector_provider(session.model_name)
+            refiner = build_context_refiner(session.cfg)
             with model_lock:
                 if session.cancel_token.is_cancelled():
                     return
@@ -745,8 +779,11 @@ class RealtimeSessionManager:
                         ):
                             break
 
+                    refined_detections = self._refine_raw(
+                        raw_detections, refiner
+                    )
                     detections = self._sanitize(
-                        raw_detections,
+                        refined_detections,
                         envelope.width,
                         envelope.height,
                         session.cfg,

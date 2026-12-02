@@ -141,19 +141,9 @@ def process_media(
         deduper = Deduplicator(cfg)
         cached_detections: list[Detection] = []
 
-        context_cfg = (cfg.get("inference") or {}).get("context", {})
-        refiner = None
-        if context_cfg.get("enabled", True):
-            from ts_alert.postprocess.context_refiner import ContextRefiner
+        from ts_alert.postprocess.context_refiner import build_context_refiner
 
-            refiner = ContextRefiner(
-                lambda_context=float(context_cfg.get("lambda_context", 0.25)),
-                min_context_conf=float(
-                    context_cfg.get("min_context_conf", 0.40)
-                ),
-                damping_beta=float(context_cfg.get("damping_beta", 5.0)),
-                cfg=cfg,
-            )
+        refiner = build_context_refiner(cfg)
 
         audio_dir = out_dir / "audio"
         audio_dir.mkdir(parents=True, exist_ok=True)

@@ -408,3 +408,27 @@ class ContextRefiner:
         for detections in batch_detections:
             self.refine(detections)
         return batch_detections
+
+
+def build_context_refiner(
+    cfg: Mapping[str, Any] | None,
+) -> ContextRefiner | None:
+    """Khởi tạo ContextRefiner theo mục inference.context trong cấu hình."""
+    options = dict(cfg or {})
+    inference_cfg = options.get("inference")
+    context_cfg = (
+        inference_cfg.get("context")
+        if isinstance(inference_cfg, Mapping)
+        else None
+    )
+    if not isinstance(context_cfg, Mapping):
+        context_cfg = {}
+    if not context_cfg.get("enabled", True):
+        return None
+    refiner = ContextRefiner(
+        lambda_context=float(context_cfg.get("lambda_context", 0.25)),
+        min_context_conf=float(context_cfg.get("min_context_conf", 0.40)),
+        damping_beta=float(context_cfg.get("damping_beta", 5.0)),
+        cfg=options,
+    )
+    return refiner if refiner.enabled else None

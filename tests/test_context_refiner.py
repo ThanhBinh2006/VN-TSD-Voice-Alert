@@ -345,3 +345,168 @@ def test_context_refiner_passthrough_on_missing_files() -> None:
     res = refiner.refine(dets)
     assert res[0]["confidence"] == 0.9
     assert res[1]["confidence"] == 0.8
+
+
+def _write_strong_pair_artifacts(art_dir: Path) -> None:
+    """Tạo ma trận ngữ cảnh có cặp (0, 2) đồng xuất hiện rất mạnh."""
+    art_dir.mkdir(parents=True, exist_ok=True)
+    counts = np.array(
+        [
+            [50.0, 0.0, 50.0],
+            [0.0, 50.0, 0.0],
+            [50.0, 0.0, 50.0],
+        ],
+        dtype=np.float64,
+    )
+    probs = np.array(
+        [
+            [1.0, 0.01, 0.98],
+            [0.01, 1.0, 0.01],
+            [0.98, 0.01, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    np.save(art_dir / "context_matrix.npy", counts)
+    np.save(art_dir / "context_prob_matrix.npy", probs)
+    (art_dir / "context_meta.json").write_text(
+        json.dumps(
+            {
+                "num_classes": 3,
+                "class_names": ["Sign_0", "Sign_1", "Sign_2"],
+                "smoothing_alpha": 1.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_build_context_refiner_enabled_and_disabled(tmp_path: Path) -> None:
+    """Kiểm tra factory build_context_refiner bật/tắt đúng theo inference.context."""
+    from ts_alert.postprocess.context_refiner import build_context_refiner
+
+    _write_strong_pair_artifacts(tmp_path)
+    cfg_on = {
+        "inference": {
+            "context": {
+                "enabled": True,
+                "matrix_dir": str(tmp_path),
+                "lambda_context": 0.25,
+                "min_context_conf": 0.40,
+                "damping_beta": 5.0,
+            }
+        }
+    }
+    refiner = build_context_refiner(cfg_on)
+    assert refiner is not None and refiner.enabled is True
+
+    cfg_off = {"inference": {"context": {"enabled": False, "matrix_dir": str(tmp_path)}}}
+    assert build_context_refiner(cfg_off) is None
+
+
+def test_realtime_service_refine_raw_reranks_without_mutating(tmp_path: Path) -> None:
+    """Kiểm tra luồng realtime áp dụng ContextRefiner mà không làm biến đổi đầu vào."""
+    from ts_alert.postprocess.context_refiner import build_context_refiner
+    from ts_alert.runtime.realtime_service import RealtimeSessionManager
+
+    _write_strong_pair_artifacts(tmp_path)
+    refiner = build_context_refiner(
+        {
+            "inference": {
+                "context": {
+                    "enabled": True,
+                    "matrix_dir": str(tmp_path),
+                    "lambda_context": 0.40,
+                    "min_context_conf": 0.40,
+                    "damping_beta": 1.0,
+                }
+            }
+        }
+    )
+    raw = [
+        {"bbox": [0, 0, 20, 20], "class_id": 0, "label": "Sign_0", "confidence": 0.90},
+        {
+            "bbox": [30, 0, 50, 20],
+            "class_id": 1,
+            "label": "Sign_1",
+            "confidence": 0.55,
+            "candidates": [
+                {"class_id": 1, "label": "Sign_1", "confidence": 0.55},
+                {"class_id": 2, "label": "Sign_2", "confidence": 0.52},
+            ],
+        },
+        "invalid_entry",
+    ]
+    refined = RealtimeSessionManager._refine_raw(raw, refiner)
+    # Ứng viên lớp 2 đồng xuất hiện mạnh với lớp 0 nên vượt lên thành top-1
+    assert refined[1]["class_id"] == 2
+    assert refined[1]["label"] == "Sign_2"
+    # Đầu vào gốc không bị mutate và phần tử sai định dạng được giữ nguyên cho _sanitize lọc
+    assert raw[1]["class_id"] == 1
+    assert refined[2] == "invalid_entry"
+
+
+def test_synchronized_pipeline_applies_context_refiner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Kiểm tra SynchronizedPipeline tinh chỉnh ngữ cảnh khi bật và bỏ qua khi tắt."""
+    from app.store_memory import InMemoryStore
+    from ts_alert.runtime.synchronized_processor import (
+        SynchronizedPipeline,
+        VoiceAlertManager,
+    )
+
+    _write_strong_pair_artifacts(tmp_path)
+
+    def _fake_synth(text: str, out_path: Path, cfg: dict) -> Path:
+        p = Path(out_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"ID3dummy")
+        return p
+
+    monkeypatch.setattr("ts_alert.postprocess.tts.synthesize", _fake_synth)
+
+    class _PairDetector:
+        def predict(self, frame: np.ndarray) -> list[Detection]:
+            return [
+                {"bbox": [5.0, 5.0, 25.0, 25.0], "class_id": 0, "label": "Sign_0", "confidence": 0.90},
+                {
+                    "bbox": [50.0, 5.0, 70.0, 25.0],
+                    "class_id": 1,
+                    "label": "Sign_1",
+                    "confidence": 0.55,
+                    "candidates": [
+                        {"class_id": 1, "label": "Sign_1", "confidence": 0.55},
+                        {"class_id": 2, "label": "Sign_2", "confidence": 0.52},
+                    ],
+                },
+            ]
+
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+    classes = {0: "Sign_0", 1: "Sign_1", 2: "Sign_2"}
+
+    store_on = InMemoryStore()
+    job_on = store_on.create_job("video", "v.mp4", "yolo")
+    cfg_on = {
+        "tts": {"engine": "mock"},
+        "inference": {
+            "context": {
+                "enabled": True,
+                "matrix_dir": str(tmp_path),
+                "lambda_context": 0.40,
+                "min_context_conf": 0.40,
+                "damping_beta": 1.0,
+            }
+        },
+    }
+    pipe_on = SynchronizedPipeline(_PairDetector(), cfg_on, classes, store_on, tmp_path / "a1")
+    vm_on = VoiceAlertManager(cfg_on, classes, store_on, tmp_path / "a1", job_on, 1)
+    sync_on, _ = pipe_on._process_frame(frame, 0, 0.0, 10.0, 50.0, job_on, vm_on)
+    assert sync_on.detections[1]["class_id"] == 2
+
+    store_off = InMemoryStore()
+    job_off = store_off.create_job("video", "v.mp4", "yolo")
+    cfg_off = {"tts": {"engine": "mock"}, "inference": {"context": {"enabled": False, "matrix_dir": str(tmp_path)}}}
+    pipe_off = SynchronizedPipeline(_PairDetector(), cfg_off, classes, store_off, tmp_path / "a2")
+    vm_off = VoiceAlertManager(cfg_off, classes, store_off, tmp_path / "a2", job_off, 1)
+    sync_off, _ = pipe_off._process_frame(frame, 0, 0.0, 10.0, 50.0, job_off, vm_off)
+    assert sync_off.detections[1]["class_id"] == 1
