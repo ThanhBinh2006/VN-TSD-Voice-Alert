@@ -1,6 +1,7 @@
 """Vẽ bounding box + nhãn lên khung hình. Phụ trách: Thành viên 4"""
 from __future__ import annotations
 
+from functools import lru_cache
 import os
 from pathlib import Path
 
@@ -8,38 +9,37 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 
-def _find_vietnamese_font() -> Path:
-    """Tìm font hỗ trợ Unicode tiếng Việt trên Windows/Linux/macOS."""
+@lru_cache(maxsize=64)
+def _load_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
+    """Cache đối tượng font Pillow để vẽ tốc độ cao trên video trực tiếp."""
+    return ImageFont.truetype(font_path, size)
 
+
+@lru_cache(maxsize=4)
+def _find_vietnamese_font_cached(custom_font: str) -> Path:
     candidates = []
-
-    # Cho phép người dùng chỉ định font riêng qua biến môi trường.
-    custom_font = os.environ.get("TSD_VOICE_ALERT_FONT")
     if custom_font:
         candidates.append(Path(custom_font))
-
     candidates.extend([
-        # Kaggle / Ubuntu
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
         Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
-
-        # Windows
         Path("C:/Windows/Fonts/arial.ttf"),
         Path("C:/Windows/Fonts/segoeui.ttf"),
         Path("C:/Windows/Fonts/tahoma.ttf"),
-
-        # macOS
         Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
     ])
-
     for font_path in candidates:
         if font_path.is_file():
             return font_path
-
     raise FileNotFoundError(
         "Không tìm thấy font Unicode hỗ trợ tiếng Việt. "
         "Hãy cài DejaVu Sans hoặc đặt TSD_VOICE_ALERT_FONT."
     )
+
+
+def _find_vietnamese_font() -> Path:
+    """Tìm font hỗ trợ Unicode tiếng Việt trên Windows/Linux/macOS."""
+    return _find_vietnamese_font_cached(os.environ.get("TSD_VOICE_ALERT_FONT", ""))
 
 
 def draw_detections(frame, detections: list):
@@ -114,7 +114,7 @@ def draw_detections(frame, detections: list):
         max_text_width = max(20, width - 2 * padding - 4)
 
         while True:
-            font = ImageFont.truetype(str(font_path), font_size)
+            font = _load_font(str(font_path), font_size)
             text_bbox = draw.textbbox((0, 0), text, font=font)
 
             text_width = text_bbox[2] - text_bbox[0]

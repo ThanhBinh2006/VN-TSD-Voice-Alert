@@ -89,7 +89,7 @@
             <div class="stride-row">
               <label for="frame-stride-input" class="stride-label">
                 <span class="stride-title">Đọc mỗi</span>
-                <input id="frame-stride-input" name="frame_stride" type="number" min="1" max="300" step="1" value="30"
+                <input id="frame-stride-input" name="frame_stride" type="number" min="1" max="300" step="1" value="{{ default_frame_stride|default(15) }}"
                   class="stride-input num" aria-describedby="stride-hint">
                 <span class="stride-unit">frame (nhận diện &amp; phát âm thanh đồng bộ)</span>
               </label>
@@ -280,7 +280,7 @@
     </aside>
   </main>
 
-  <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js', v=4) }}"></script>
 </body>
 
 </html>

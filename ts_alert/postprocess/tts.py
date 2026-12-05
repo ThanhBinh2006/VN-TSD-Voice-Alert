@@ -116,14 +116,16 @@ def _get_cache_lock(digest: str) -> threading.Lock:
 
 
 def _get_cache_dir(tts_cfg: dict, cfg: dict) -> Path | None:
-    """Xác định thư mục cache; trả None nếu không có cấu hình phù hợp."""
+    """Xác định thư mục cache trong dự án; giữ nguyên đường dẫn tuyệt đối khi truyền tường minh."""
+    from ts_alert.config.resolve import resolve_path
+
     cache_dir = tts_cfg.get("cache_dir")
     if cache_dir:
-        return Path(cache_dir)
+        return resolve_path(cache_dir)
 
     outputs_dir = ((cfg or {}).get("paths") or {}).get("outputs_dir")
     if outputs_dir:
-        return Path(outputs_dir) / "tts_cache"
+        return resolve_path(outputs_dir) / "tts_cache"
 
     return None
 

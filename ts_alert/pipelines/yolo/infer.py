@@ -26,10 +26,9 @@ class YoloDetector(BaseDetector):
     name: str = "yolo"
 
     def __init__(self, weights: str | Path, cfg: dict) -> None:
-        """Nạp trọng số, ngưỡng suy luận và danh mục lớp biển báo; chỉ áp dụng CPU tuning nếu cấu hình bật."""
+        """Nạp trọng số, ngưỡng suy luận và danh mục lớp biển báo."""
         inference = cfg.get("inference", {})
         data = cfg.get("data", {})
-        cpu_cfg = inference.get("cpu") or {}
 
         self._predict_lock = threading.RLock()
         self.weights_path = Path(weights)
@@ -38,9 +37,6 @@ class YoloDetector(BaseDetector):
         self.img_size: int = int(data.get("image_size", 640))
         self.model = load_model(weights)
         self.classes = load_classes(resolve_path(cfg["paths"]["classes_csv"]))
-
-        if bool(cpu_cfg.get("apply_on_load", False)):
-            self.apply_cpu_optimization(cpu_cfg)
 
     def _guard(self) -> threading.RLock:
         """Trả về khóa suy luận, khởi tạo an toàn nếu chưa chạy __init__."""
@@ -53,42 +49,17 @@ class YoloDetector(BaseDetector):
                     self._predict_lock = lock
         return lock
 
-    def apply_cpu_optimization(
-        self,
-        cpu_cfg: dict | str | None = None,
-    ) -> dict[str, Any]:
-        """Áp dụng profile CPU dưới cùng khóa dùng cho suy luận."""
-        from ts_alert.runtime.cpu_opt import apply_yolo_cpu_tuning
-
-        with self._guard():
-            return apply_yolo_cpu_tuning(self, cpu_cfg)
-
-    def restore_cpu_optimization(self) -> bool:
-        """Khôi phục cấu hình CPU gốc nếu đã lưu baseline."""
-        from ts_alert.runtime.cpu_opt import restore_cpu_tuning
-
-        with self._guard():
-            return restore_cpu_tuning(self)
-
     def get_runtime_profile(self) -> dict[str, Any]:
-        """Trả về cấu hình suy luận hiện tại và trạng thái fuse mô hình."""
+        """Trả về cấu hình suy luận hiện tại của mô hình."""
         with self._guard():
-            cpu_profile = getattr(
-                self, "_cpu_profile", getattr(self, "cpu_profile", None)
-            )
-            fused = bool(getattr(self, "_cpu_fused", False))
-
             model = getattr(self.model, "model", None)
             is_fused = getattr(model, "is_fused", None)
-            if callable(is_fused):
-                fused = bool(is_fused())
-
+            fused = bool(is_fused()) if callable(is_fused) else False
             return {
                 "model": self.name,
                 "img_size": self.img_size,
                 "conf": self.conf,
                 "iou": self.iou,
-                "cpu_profile": cpu_profile,
                 "fused": fused,
             }
 

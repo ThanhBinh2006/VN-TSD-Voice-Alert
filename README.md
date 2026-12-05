@@ -1,14 +1,16 @@
-# TSD-Voice-Alert — Nhận diện & Cảnh báo Biển báo Giao thông bằng Giọng nói
+# TSD-Voice-Alert — Nhận diện & Cảnh báo Biển báo Giao thông Việt Nam bằng Giọng nói
 
+[![CI](https://github.com/ThanhBinh2006/VN-TSD-Voice-Alert/actions/workflows/ci.yml/badge.svg)](https://github.com/ThanhBinh2006/VN-TSD-Voice-Alert/actions/workflows/ci.yml)
+[![CD](https://github.com/ThanhBinh2006/VN-TSD-Voice-Alert/actions/workflows/cd.yml/badge.svg)](https://github.com/ThanhBinh2006/VN-TSD-Voice-Alert/actions/workflows/cd.yml)
 [![Python](https://img.shields.io/badge/Python-3.10%20--%203.13-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.9.1-EE4C2C?logo=pytorch&logoColor=white)](requirements.txt)
 [![YOLO26m](https://img.shields.io/badge/Ultralytics-YOLO26m-00FFFF)](configs/pipelines/yolo.yaml)
 [![W&B](https://img.shields.io/badge/Tracking-Weights%20%26%20Biases-FFBE00?logo=weightsandbiases&logoColor=black)](configs/shared.yaml)
 
-Hệ thống mô phỏng hỗ trợ lái xe nâng cao (**ADAS**) cho phép phát hiện **90 loại biển báo giao thông Việt Nam** từ ảnh/video và **cảnh báo bằng giọng nói tiếng Việt** đúng thời điểm biển xuất hiện theo vị trí làn (`trái` / `trước mặt` / `phải`).
+Hệ thống mô phỏng hỗ trợ lái xe nâng cao (**ADAS**) cho phép phát hiện **83 lớp biển báo giao thông Việt Nam (0–82)** theo chuẩn QCVN 41:2019/BGTVT từ ảnh và video hành trình, kết hợp **tinh chỉnh ngữ cảnh đồng xuất hiện 83×83** và **cảnh báo bằng giọng nói tiếng Việt** đồng bộ theo vị trí ba vùng (`trái` / `phía trước` / `phải`).
 
-Dự án huấn luyện và tinh chỉnh siêu tham số mô hình phát hiện đối tượng trên **bộ dữ liệu chuẩn hóa không rò rỉ**:
-- **YOLO26m** (One-stage detector, tối ưu tốc độ thời gian thực) — [`ultralytics`](ts_alert/pipelines/yolo/)
+Dự án chuẩn hóa về một mô hình phát hiện đối tượng gọn nhẹ, độ chính xác cao trên bộ dữ liệu **0,00% rò rỉ dữ liệu**:
+- **YOLO26m** (One-stage detector, 20,41M tham số / 68,4 GFLOPs sau hợp nhất) — [`ts_alert/pipelines/yolo/`](ts_alert/pipelines/yolo/)
 
 ---
 
@@ -20,33 +22,38 @@ Dự án huấn luyện và tinh chỉnh siêu tham số mô hình phát hiện 
 5. [Hướng dẫn các cách chạy](#5-hướng-dẫn-các-cách-chạy)
 6. [Hệ thống cấu hình phân tầng](#6-hệ-thống-cấu-hình-phân-tầng)
 7. [Phiên bản công nghệ](#7-phiên-bản-công-nghệ)
-8. [Kết quả thực nghiệm](#8-kết-quả-thực-nghiệm)
-9. [Thành viên, Phân công & Quy trình Git](#9-thành-viên-phân-công--quy-trình-git)
-10. [Tài liệu tham khảo](#10-tài-liệu-tham-khảo)
+8. [Quy trình đánh giá & Kết quả thực nghiệm](#8-quy-trình-đánh-giá--kết-quả-thực-nghiệm)
+9. [CI/CD & Triển khai Docker](#9-cicd--triển-khai-docker)
+10. [Thành viên, Phân công & Quy trình Git](#10-thành-viên-phân-công--quy-trình-git)
+11. [Tài liệu tham khảo](#11-tài-liệu-tham-khảo)
 
 ---
 
 ## 1. Tính năng chính & Kiến trúc hệ thống
 
-- **So sánh hai pipeline trên chuẩn dữ liệu thống nhất**: Chia Train/Val/Test bất biến theo `configs/shared.yaml`, cùng kích thước ảnh `640×640`, cùng metric chính `mAP50-95`, cùng bộ đánh giá `evaluate_detector`.
-- **Theo dõi thí nghiệm & Early Stopping đồng nhất**: Tự động đánh dấu mốc `* BEST`, vẽ đường cong huấn luyện (`training_curves.png`), ma trận nhầm lẫn (`confusion_matrix.png`), log chuẩn hóa (`results.csv`, `metrics_history.json`, `summary.json`, `metrics.json`) và đồng bộ lên **Weights & Biases** (bao gồm `system/learning_rate`, precision/recall/F1).
-- **W&B Sweep với phân phối liên tục**: Hỗ trợ tìm kiếm siêu tham số (`bayes` / `random`) bằng phân phối `log_uniform_values` / `uniform` cho các tham số thực và tự động bảo vệ các khóa bất biến trong `configs/shared.yaml`.
-- **Xử lý hậu kỳ & Cảnh báo giọng nói**: Xác định vị trí biển (`left` / `front` / `right`), chống cảnh báo lặp theo IoU + thời gian mất dấu (`Deduplicator`), vẽ bounding box, tổng hợp giọng nói (`gTTS` / `pyttsx3`), ghép âm thanh vào video qua `ffmpeg` và lưu lịch sử vào **SQLite**.
-- **Web App & REST API (`localhost`)**: Giao diện Flask trực quan cho phép chọn model, tải lên ảnh/video, theo dõi tiến độ theo thời gian thực và xem/tải kết quả kèm lịch sử sự kiện giọng nói.
+- **Suy luận YOLO26m tích hợp tinh chỉnh ngữ cảnh 83×83**: [`YoloDetector`](ts_alert/pipelines/yolo/infer.py) bảo vệ an toàn đa luồng bằng `RLock`, gắn móc hậu xử lý trước NMS trích xuất **Top-3 lớp ứng viên** (`candidates`) cho [`ContextRefiner`](ts_alert/postprocess/context_refiner.py) (`lambda_context=0.25`, `min_context_conf=0.40`, `damping_beta=5.0`) trên cả ảnh tĩnh, video trực tiếp lẫn xuất tệp ngoại tuyến.
+- **Kiến trúc video hai luồng đệm trước 5 giây + nội suy 60 FPS**:
+  - **Luồng 1 (`_inference_loop`)**: Giải mã chọn lọc các khung khóa theo `frame_stride` (mặc định `15`, đồng bộ 1 nguồn từ `configs/shared.yaml`) bằng `grab()`/`CAP_PROP_POS_MSEC`, chạy YOLO26m → ContextRefiner → phân vùng vị trí → lưu SQLite → khử lặp (`Deduplicator`) → phát gói JSON `boxes` siêu nhẹ qua SSE. Tự nghỉ chờ khi đệm đủ `5.0s` phía trước và tự nhảy bỏ qua khung khóa khi CPU chậm hơn đồng hồ phát thực tế để video không bao giờ khựng.
+  - **Luồng 2 (`_tts_loop`)**: Tổng hợp giọng nói tiếng Việt bất đồng bộ theo **chuỗi dự phòng 3 tầng**: `gTTS` (kèm bộ nhớ đệm nguyên tử SHA-256) → `pyttsx3` ngoại tuyến → `Web Speech API` (`window.speechSynthesis`) trên trình duyệt.
+  - **Trình duyệt (`app/static/app.js`)**: Phát nguyên bản thẻ `<video>` HTML5 ở **30/60 FPS** (hỗ trợ HTTP Range) kết hợp lớp `<canvas>` vẽ khung bao mượt ở **60 FPS** bằng **nội suy tuyến tính giữa 2 khung khóa liền kề**, đồng bộ giọng nói (`1.8×`, tự ngắt khi đi qua biển), bảng phụ đề LED và dải đường ba làn.
+- **Quy trình đánh giá 6 bước chuẩn hóa**: Suy luận 1 lượt với `raw_conf=0.01`, quét 99 ngưỡng tin cậy tìm đỉnh Macro-F1, tính nhóm COCO (`mAP50-95`, `mAP50`, `mAP75`, `AR100`), ma trận nhầm lẫn xuyên lớp $84 \times 84$, đo FPS/Latency và đồng bộ đầy đủ lên Weights & Biases.
+- **Lưu trữ bền vững SQLite**: Quản lý vòng đời phiên, kết quả nhận diện theo khung hình, lịch sử cảnh báo giọng nói và thống kê tổng hợp.
 
 ```text
-iter_frames ─► detector.predict ─► add_positions ─► repo.add_detections (SQLite)
-                                                          │
-                                  Deduplicator.update ◄───┘
-                                         │ SpeechEvent
-                ┌────────────────────────┴──────────────┐
-                ▼                                       ▼
-        draw_detections                    build_speech_text ─► synthesize (TTS) ─► repo.add_voice_event
-                │                                                   │
-          VideoWriter.write ─────────► merge_audio_video ◄──────────┘ ─► repo.finish_job
+                    ┌── GET /api/jobs/<id>/source (HTTP Range) ──► HTML5 <video> (30/60 FPS)
+                    │                                                       │ video.currentTime
+Video Upload ──► Flask ──► VideoSessionManager (2 luồng nền, đệm trước 5s) │
+                            ├── Luồng 1 (_inference_loop):                  ▼
+                            │     grab(frame_stride=15) ─► YOLO26m (Top-3) ─► ContextRefiner (83×83)
+                            │     ─► position ─► SQLite ─► Deduplicator ─► SSE `boxes` (JSON)
+                            │                                  │                 │
+                            └── Luồng 2 (_tts_loop): ◄── tts_queue               ▼
+                                  gTTS (cache SHA-256) ─► pyttsx3 ─► Web Speech  Canvas 60 FPS
+                                  ─► SQLite ─► SSE `alert` / `tts_idle` ────────► (Nội suy tuyến tính
+                                                                                   + Giọng nói + LED)
 ```
 
-Chi tiết kiến trúc và hợp đồng dữ liệu giữa các module xem tại [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) và [`docs/DATA_CONTRACT.md`](docs/DATA_CONTRACT.md).
+Chi tiết kiến trúc và hợp đồng dữ liệu xem tại [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) và [`docs/DATA_CONTRACT.md`](docs/DATA_CONTRACT.md).
 
 ---
 
@@ -54,63 +61,47 @@ Chi tiết kiến trúc và hợp đồng dữ liệu giữa các module xem t�
 
 ```text
 TSD-Voice-Alert/
+├── .github/workflows/
+│   ├── ci.yml                       # CI: validate syntax/config, pytest (188 tests), web smoke
+│   └── cd.yml                       # CD: verify gate, build & push Docker GHCR, package release
 ├── analysis/                        # Khám phá dữ liệu (EDA) & xuất biểu đồ
 │   ├── eda.py                       # Router tự nhận diện raw / processed
 │   ├── eda_raw.py                   # 8 biểu đồ phân tích tập thô
 │   ├── eda_processed.py             # 9 biểu đồ phân tích & kiểm tra rò rỉ tập processed
-│   ├── figures/                     # Ảnh biểu đồ & eda_summary.json đã xuất
 │   └── helpers/                     # dHash 1024-bit, clustering, leakage, box_metrics, quality
-├── app/                             # Ứng dụng Web Flask & REST API
+├── app/                             # Ứng dụng Web Flask & REST/SSE API
 │   ├── main.py                      # Entrypoint Web (python -m app.main)
-│   ├── jobs.py                      # JobRunner chạy nền + theo dõi progress/ETA
 │   ├── store_memory.py              # Fallback lưu log trên RAM (--store memory)
 │   ├── fake.py                      # Chế độ giả lập demo nhanh (--fake)
-│   ├── static/                      # CSS, JS, fonts
-│   └── templates/index.html         # Giao diện người dùng
+│   ├── static/                      # app.js (643 dòng), app.css, fonts offline
+│   └── templates/index.html         # Giao diện người dùng tiếng Việt
 ├── configs/
 │   ├── classes.csv                  # 83 lớp biển báo Việt Nam (id, name, tts_text)
-│   ├── shared.yaml                  # Cấu hình BẤT BIẾN dùng chung
-│   ├── pipelines/
-│   │   └── yolo.yaml                # Kế thừa shared.yaml; cấu hình YOLO26m
+│   ├── shared.yaml                  # Cấu hình chung (99 dòng gọn sạch, frame_stride=15)
+│   ├── pipelines/yolo.yaml          # Kế thừa shared.yaml; siêu tham số YOLO26m tối ưu
 │   └── runtime/
-│       ├── local.yaml               # Thiết bị, số GPU, workers cho máy cá nhân
+│       ├── local.yaml               # Thiết bị & workers cho máy cá nhân
 │       └── kaggle.yaml              # Cấu hình 2× T4 GPU & đường dẫn /kaggle/...
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── DATA_CONTRACT.md
-│   └── DATA_ANALYSIS_AND_PREPROCESSING.md
+├── docs/                            # Tài liệu kiến trúc, Data Contract & phân tích dữ liệu
 ├── models/
-│   └── yolo/                        # Trọng số YOLO tốt nhất (best.pt)
-├── notebooks/
-│   ├── 00_kaggle_train.ipynb        # Pipeline tự động chạy toàn bộ trên Kaggle
-│   ├── 01_data_analysis.ipynb       # EDA tương tác
-│   ├── 02_preprocess_offline.ipynb  # Tiền xử lý offline & lưu Kaggle dataset cache
-│   ├── 04_train_yolo.ipynb          # Train / Eval YOLO26m
-│   └── 05_demo_pipeline.ipynb       # Demo end-to-end
-├── tests/                           # Bộ kiểm thử tự động (pytest)
-├── tools/
-│   ├── dataset_viewer_gui.py        # GUI duyệt xem ảnh & bounding box theo class
-│   ├── common.py                    # Parse tham số CLI dùng chung
-│   ├── run_preprocess.py            # CLI tiền xử lý offline
-│   ├── run_train.py                 # CLI huấn luyện
-│   ├── run_eval.py                  # CLI đánh giá tập Test
-│   ├── run_pipeline.py              # CLI xử lý ảnh/video end-to-end
-│   ├── pack_outputs.py              # Đóng gói thư mục run thành run.zip
-│   └── kaggle_push.py               # Đẩy notebook, xem status, tải weights từ Kaggle
+│   ├── context/                     # Ma trận đồng xuất hiện 83×83 (tracked trực tiếp trong Git)
+│   └── yolo/                        # Đặt trọng số YOLO26m đã huấn luyện (best.pt)
+├── notebooks/                       # Các notebook EDA, tiền xử lý, huấn luyện Kaggle & demo
+├── tests/                           # Bộ kiểm thử tự động (24 tệp, 188 test cases)
+├── tools/                           # CLI: preprocess, train, sweep, eval, pipeline, pack, kaggle
 ├── ts_alert/
-│   ├── pipeline.py                  # Luồng xử lý end-to-end (process_media)
+│   ├── pipeline.py                  # Luồng xử lý ảnh tĩnh & xuất video trọn tệp ngoại tuyến
 │   ├── types.py                     # Kiểu chuẩn Detection, SpeechEvent
 │   ├── config/resolve.py            # Gộp cấu hình nhiều tầng
-│   ├── data/
-│   │   ├── preprocess_offline.py    # Tiền xử lý offline 6 bước
-│   │   ├── preprocess_online.py     # Augment online & partial occlusion trên từng box
-│   │   └── helpers/                 # Crop an toàn lớp thiểu số & split theo cụm
+│   ├── data/                        # preprocess_offline (6 bước), preprocess_online (+occlusion)
 │   ├── db/                          # SQLite schema & Repository (ResultStore)
-│   ├── eval/                        # compute_metrics, confusion matrix, evaluate_detector, FPS
-│   ├── pipelines/                   # YoloPipeline/Detector, tracking
-│   ├── postprocess/                 # position, draw_layer, dedup, tts, merge_av
-│   ├── runtime/                     # run_dir, pack, video_io, scheduler, tracker
+│   ├── eval/                        # evaluate_best_model, compute_pr_curve, compute_metrics, FPS
+│   ├── pipelines/yolo/              # YoloPipeline, OcclusionDetectionTrainer, YoloDetector
+│   ├── postprocess/                 # context_refiner, position, draw_layer, dedup, tts, merge_av
+│   ├── runtime/                     # video_session (2 luồng), video_io, run_dir, pack
 │   └── utils/                       # io, seed
+├── Dockerfile                       # Container chạy cục bộ / triển khai (non-root, CPU-ready)
+├── .dockerignore
 ├── .env.example                     # Mẫu biến môi trường (Kaggle CLI, W&B)
 ├── CONTRIBUTING.md
 ├── pyproject.toml
@@ -122,26 +113,27 @@ TSD-Voice-Alert/
 
 ## 3. Dữ liệu & Tiền xử lý
 
-- **Nguồn dữ liệu**: Bộ dữ liệu biển báo giao thông Việt Nam gồm **83 lớp (0–82)** theo chuẩn QCVN 41:2019/BGTVT trong [`configs/classes.csv`](configs/classes.csv) (bao gồm đầy đủ biển báo tiêu chuẩn và lớp Biển báo khác - Other).
-- **Tiền xử lý Offline 6 bước** ([`ts_alert/data/preprocess_offline.py`](ts_alert/data/preprocess_offline.py), chi tiết tại [`docs/DATA_ANALYSIS_AND_PREPROCESSING.md`](docs/DATA_ANALYSIS_AND_PREPROCESSING.md)):
-  1. Lọc bỏ bounding box quá nhỏ (`< 8px` trên canvas `640×640`).
-  2. Gom cụm bối cảnh ảnh chuỗi video bằng **dHash 1024-bit** (`Hamming <= 100`).
-  3. Chia cụm `Train / Val / Test` bảo đảm đầy đủ các lớp có mặt trong Train và cân bằng ảnh mờ/tối (mục tiêu 60% Train, 20% Val, 20% Test).
-  4. Tăng cường có kiểm soát cho các lớp thiểu số trong Train (tối đa `10` ảnh sinh mới/lớp, từ chối ảnh nếu dHash trùng cụm Val/Test).
-  5. Chuẩn hóa **letterbox `640×640`** (pad màu đen `pad_value: 0`) và cập nhật tọa độ nhãn YOLO.
-  6. Đối soát rò rỉ sau resize & dồn tập triệt để -> **0.00% Data Leakage**.
+- **Nguồn dữ liệu thô**: Khởi tạo từ tập công khai trên Hugging Face ([`star092304/Traffic-sign-detection-VietNam`](https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam)) kết hợp các lớp biển báo bổ sung, chuẩn hóa thành **83 lớp (0–82)** theo QCVN 41:2019/BGTVT trong [`configs/classes.csv`](configs/classes.csv) (10.231 ảnh thô, 19.939 khung bao).
+- **Bộ dữ liệu đã tiền xử lý công bố trên Kaggle**: [`zero001206/tsd-voice-alert-preprocessed-data`](https://www.kaggle.com/datasets/zero001206/tsd-voice-alert-preprocessed-data).
+- **Tiền xử lý Offline 6 bước** ([`ts_alert/data/preprocess_offline.py`](ts_alert/data/preprocess_offline.py)):
+  1. Lọc bỏ khung bao siêu nhỏ `< 8px` trên canvas `640×640` (loại 1.287 khung nhiễu mờ → 0,00% khung siêu nhỏ).
+  2. Gom cụm bối cảnh chuỗi video bằng **dHash 1024-bit** (`hash_size=32`, `hamming_threshold=100`, Union–Find).
+  3. Phân bổ cụm đa mục tiêu (300 lượt) giữ đủ **83/83 lớp** và cân bằng ảnh tối (`dark_threshold=85.0`) / ảnh mờ (`blur_threshold=10.0`).
+  4. Tăng cường có kiểm soát cho lớp thiểu số trong Train (tối đa `10` ảnh/lớp, từ chối mọi ảnh có dHash $\le 100$ bit so với Val/Test → thêm 310 ảnh an toàn).
+  5. Chuẩn hóa **letterbox `640×640`** đệm viền đen (`pad_value=0`) bảo toàn tỷ lệ khung hình.
+  6. Đối soát dHash hậu chuẩn hóa sau nén JPEG và dồn cụm xuyên tập → đạt **0,00% rò rỉ dữ liệu**.
 
-| Tập dữ liệu | Số ảnh | Tỉ lệ | Số bounding box | Lớp xuất hiện | Ghi chú |
-|---|---:|---:|---:|:---:|---|
-| **Train (`data/raw`)** | 8.175 | 79.9% | 15.832 | **83 / 83** | Đầy đủ 83 lớp biển báo |
-| **Val (`data/raw`)** | 1.028 | 10.05% | 2.092 | **83 / 83** | Đầy đủ 83 lớp biển báo |
-| **Test (`data/raw`)** | 1.028 | 10.05% | 2.015 | **83 / 83** | Đầy đủ 83 lớp biển báo |
-| **Tổng cộng (`data/raw`)** | **10.231** | **100.0%** | **19.939** | **83 / 83** | Tập gốc chuẩn hóa có Class 82 tách biệt |
-| **Đã cân bằng (`data/raw_balanced`)** | **6.307** | **61.6%** | **11.251** | **83 / 83** | Cân bằng phân phối, bảo toàn 100% lớp hiếm |
+| Tập dữ liệu (sau tiền xử lý) | Số ảnh | Tỉ lệ ảnh | Số khung bao | Tỉ lệ khung | Độ phủ lớp |
+|---|---:|---:|---:|---:|:---:|
+| **Train** *(gồm 310 ảnh tăng cường)* | 9.255 | 87,80% | 16.517 | 87,11% | **83 / 83** |
+| **Val** | 648 | 6,15% | 1.281 | 6,76% | **83 / 83** |
+| **Test** | 638 | 6,05% | 1.164 | 6,14% | **83 / 83** |
+| **Tổng cộng** | **10.541** | **100,00%** | **18.962** | **100,00%** | **83 / 83** |
 
-- **Tiền xử lý Online** ([`ts_alert/data/preprocess_online.py`](ts_alert/data/preprocess_online.py)): Mặc định **TẮT** (`online_preprocess.enabled: false`) để so sánh công bằng hai mô hình trên tập dữ liệu offline chuẩn. Khi bật (`--online` hoặc `ONLINE = True`):
-  - **Cả 2 pipeline**: hỗ trợ biến đổi màu HSV (`hsv_h`, `hsv_s`, `hsv_v`), lật ngang (`hflip`, mặc định `false` do biển báo nhạy hướng) và **che khuất một phần góc/cạnh box** (`occlusion_p`, `occlusion_ratio`).
-  - **Riêng YOLO**: hỗ trợ thêm `mosaic`, `mixup`, `scale`, `translate`.
+- **Tiền xử lý Online khi huấn luyện** ([`ts_alert/data/preprocess_online.py`](ts_alert/data/preprocess_online.py), mặc định bật trong [`configs/pipelines/yolo.yaml`](configs/pipelines/yolo.yaml)):
+  - `mosaic=1.0`, `mixup=0.15`, `scale=0.5`, `translate=0.1`, `hsv_h=0.015`, `hsv_s=0.7`, `hsv_v=0.4`.
+  - **Tắt lật ngang (`hflip=false`)** để bảo toàn ý nghĩa định hướng trái/phải của biển báo.
+  - **Che khuất một phần góc/cạnh có kiểm soát** (`OcclusionDetectionTrainer`, `occlusion_p=0.30`, `occlusion_ratio=0.30`, 3 kiểu vật cản `rect`/`ellipse`/`noise` với 5 màu đường phố thực tế).
 
 ---
 
@@ -149,7 +141,7 @@ TSD-Voice-Alert/
 
 ### 4.1. Cài đặt trên máy cá nhân (Local)
 
-Yêu cầu **Python 3.10 – 3.13** (khuyên dùng **3.11**).
+Yêu cầu **Python 3.10 – 3.13** (khuyên dùng **3.11** hoặc **3.12**).
 
 **Windows (PowerShell):**
 ```powershell
@@ -170,21 +162,16 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-> Ngoài ra có thể cài dạng package cho môi trường cloud (không ghi đè PyTorch sẵn có trên Kaggle/Colab):
-> `pip install -e ".[detect,tracking]"`
+> Cài đặt cho môi trường cloud không ghi đè PyTorch sẵn có: `pip install -e ".[detect,tracking]"`
 
-### 4.2. Tạo file biến môi trường `.env` (tùy chọn, dùng cho W&B / Kaggle CLI)
-
-Sao chép `.env.example` thành `.env` (file `.env` đã được `.gitignore`, **không** commit lên Git):
+### 4.2. Tạo tệp biến môi trường `.env` (tùy chọn cho W&B / Kaggle CLI)
 
 ```bash
 cp .env.example .env    # PowerShell: Copy-Item .env.example .env
 ```
 
-Điền các khóa cần dùng trong `.env`:
-- `WANDB_API_KEY`: API key Weights & Biases (dùng khi `require_wandb: true` hoặc `tools.run_sweep`).
-- `KAGGLE_USERNAME`, `KAGGLE_KEY`, `KAGGLE_DATASET`: thông tin tài khoản & dataset khi dùng `tools.kaggle_push`.
-- `DATA_ROOT`: thư mục dataset mặc định khi chạy `analysis.eda`.
+- `WANDB_API_KEY`: API key Weights & Biases (khi `require_wandb: true` hoặc `tools.run_sweep`).
+- `KAGGLE_USERNAME`, `KAGGLE_KEY`, `KAGGLE_DATASET`: dùng cho `tools.kaggle_push`.
 
 ---
 
@@ -192,182 +179,122 @@ cp .env.example .env    # PowerShell: Copy-Item .env.example .env
 
 ### 5.1. Chạy Web App (`localhost`)
 
-Đặt trọng số đã train vào `models/yolo/best.pt` (xem mục [5.7](#57-huấn-luyện--tải-weights-từ-kaggle-2x-gpu-t4)), sau đó khởi chạy Flask server:
+Đặt trọng số đã huấn luyện vào `models/yolo/best.pt`, sau đó khởi chạy Flask:
 
 ```bash
-# Chạy chế độ đầy đủ (model thật + tự động dùng SQLite nếu sẵn sàng)
+# Chạy chế độ đầy đủ (model thật + SQLite mặc định)
 python -m app.main
 
-# Chạy chế độ demo nhanh không cần file weights thật
+# Chạy chế độ demo nhanh không cần tệp trọng số thật
 python -m app.main --fake
 
-# Tuỳ chỉnh host, port hoặc nơi lưu log (auto | memory | sqlite)
+# Tuỳ chỉnh host, port hoặc nơi lưu log (sqlite | memory)
 python -m app.main --host 0.0.0.0 --port 5000 --store sqlite
 ```
 
 Mở trình duyệt tại: `http://127.0.0.1:5000`
 
 <details>
-<summary>Các endpoint REST API tích hợp sẵn trong <code>app/main.py</code></summary>
+<summary>Các endpoint REST & SSE API trong <code>app/main.py</code></summary>
 
 | Method | Endpoint | Mô tả |
 |---|---|---|
-| `GET` | `/api/health` | Kiểm tra trạng thái server, model và store (`sqlite` / `memory`) |
-| `POST` | `/api/jobs` | Upload ảnh/video (`form-data`: `file`, `model=yolo`) |
-| `GET` | `/api/jobs` | Danh sách các job xử lý (`?limit=50&offset=0`) |
-| `GET` | `/api/jobs/<id>` | Trạng thái, `% tiến độ`, `fps`, `eta_sec`, thời gian & số liệu |
-| `GET` | `/api/jobs/<id>/detections` | Danh sách bounding box + nhãn + vị trí làn |
-| `GET` | `/api/jobs/<id>/voice-events` | Danh sách sự kiện phát giọng nói + URL file audio |
-| `GET` | `/api/jobs/<id>/voice-events/<eid>/audio` | Nghe/tải file âm thanh cảnh báo của từng sự kiện |
-| `GET` | `/api/jobs/<id>/result` | Xem video/ảnh kết quả (hỗ trợ `?download=1` để tải về) |
+| `GET` | `/api/health` | Trạng thái server, model, store, `frame_stride` (15), `buffer_ahead_sec` (5.0), cấu hình TTS |
+| `POST` | `/api/jobs` | Upload ảnh/video (`form-data`: `file`, `model=yolo`, `frame_stride`, `playback_rate`, `buffer_ahead_sec`) |
+| `GET` | `/api/jobs` | Danh sách lịch sử phiên xử lý (`?limit=50&offset=0`) |
+| `GET` | `/api/jobs/<id>` | Chi tiết phiên, trạng thái, `% tiến độ`, `infer_fps`, `dropped_frames`, thời gian |
+| `GET` | `/api/jobs/<id>/source` | Truyền phát tệp video/ảnh gốc hỗ trợ HTTP Range cho thẻ `<video>` HTML5 |
+| `GET` | `/api/jobs/<id>/events` | Luồng SSE đẩy sự kiện `boxes` (tọa độ JSON), `alert`, `tts_idle`, `status`, `done` |
+| `POST` | `/api/jobs/<id>/playback` | Đồng bộ vị trí giây, tốc độ phát và thao tác tua từ trình duyệt về máy chủ |
+| `POST` | `/api/jobs/<id>/cancel` | Hủy an toàn phiên phân tích video đang chạy |
+| `GET` | `/api/jobs/<id>/detections` | Danh sách khung bao + nhãn + vị trí làn lưu trong SQLite |
+| `GET` | `/api/jobs/<id>/voice-events` | Danh sách sự kiện cảnh báo giọng nói + URL âm thanh |
+| `GET` | `/api/jobs/<id>/voice-events/<eid>/audio` | Nghe/tải tệp âm thanh cảnh báo của từng sự kiện |
+| `GET` | `/api/jobs/<id>/result` | Xem/tải kết quả (ảnh đã vẽ khung bao bằng Pillow hoặc nguồn video) |
 
 </details>
 
 ---
 
-### 5.2. Chạy xử lý 1 ảnh / video trực tiếp bằng CLI (không cần Web)
-
-Xử lý end-to-end từ ảnh/video đầu vào sang ảnh/video đã vẽ bounding box, ghép giọng nói cảnh báo và lưu log DB:
+### 5.2. Chạy xử lý ảnh / video trực tiếp bằng CLI
 
 ```bash
-# Dùng YOLO26m
+# Xử lý trọn tệp ảnh hoặc video (vẽ khung Pillow + ghép âm thanh FFmpeg + lưu SQLite)
 python -m tools.run_pipeline --input sample.mp4 --model yolo
 
-# Chỉ định thư mục xuất + ghi đè ngưỡng tin cậy
-python -m tools.run_pipeline --input road.jpg --model yolo --out-dir outputs/demo --set inference.conf_threshold=0.35
+# Ghi đè thư mục xuất & ngưỡng tin cậy
+python -m tools.run_pipeline --input road.jpg --model yolo --out-dir outputs/demo --set inference.conf_threshold=0.50
 ```
 
 ---
 
-### 5.3. Chạy Phân tích Dữ liệu (EDA) & Tiền xử lý Offline
-
-Tạo dữ liệu chuẩn hóa `data/processed/` từ dữ liệu thô `data/raw/` (tải từ Kaggle và giải nén vào `data/raw/`):
+### 5.3. Phân tích dữ liệu (EDA) & Tiền xử lý Offline
 
 ```bash
-# 1. Phân tích tập dữ liệu thô -> xuất 8 biểu đồ vào analysis/figures/raw/
 python -m analysis.eda --data-root data/raw
-
-# 2. Chạy tiền xử lý offline 6 bước -> tạo data/processed/ (images, labels, data.yaml, meta.json)
 python -m tools.run_preprocess --data-root data/raw
-# (hoặc chạy trực tiếp module: python -m ts_alert.data.preprocess_offline --data-root data/raw)
-
-# 3. Kiểm tra & phân tích lại tập sau tiền xử lý -> xuất 9 biểu đồ vào analysis/figures/processed/
 python -m analysis.eda --data-root data/processed
 ```
 
 ---
 
-### 5.4. Huấn luyện mô hình trên Local hoặc Multi-GPU (DDP)
-
-> **Lưu ý**:
-> - **YOLO26m**: Ultralytics tự quản lý đa GPU qua `num_gpus` — luôn chạy trực tiếp bằng `python -m tools.run_train` (**không** bọc qua `torchrun`).
-> - **Batch size**: `train.batch_size` và `eval.batch_size` trong `configs/shared.yaml` là tổng trên tất cả GPU.
+### 5.4. Huấn luyện, W&B Sweep & Đánh giá
 
 ```bash
-# --- YOLO26m ---
-# Train cơ bản (tắt online_preprocess theo cấu hình chuẩn)
-python -m tools.run_train --pipeline yolo --runtime local --no-online
+# Huấn luyện YOLO26m (Ultralytics tự chia đa GPU qua num_gpus, không dùng torchrun)
+python -m tools.run_train --pipeline yolo --runtime local --online
 
-# Bật online_preprocess (mosaic, mixup, HSV, partial occlusion) và đặt tên run
-python -m tools.run_train --pipeline yolo --runtime local --online --run-name yolo_online_exp
-
-# --- Ghi đè nhanh bất kỳ tham số nào qua CLI ---
-python -m tools.run_train --pipeline yolo --runtime local --data-root data/processed \
-    --set train.epochs=50 train.lr=0.005 train.require_wandb=true
-```
-
-Mỗi lần chạy sẽ tạo thư mục `outputs/<pipeline>/<run_name>/` chứa:
-- Checkpoint tốt nhất (`weights/best.pt`) chọn theo `mAP50-95` và đánh dấu `* BEST` trong log.
-- Biểu đồ & log chuẩn hóa: `results.csv`, `metrics_history.json`, `summary.json`, `training_curves.png`, `confusion_matrix.png`, `confusion_matrix.json`, `metrics.json` (khi `eval.auto_eval_test: true`).
-
----
-
-### 5.5. Tối ưu siêu tham số với W&B Sweep (`tools.run_sweep`)
-
-Cần cấu hình `WANDB_API_KEY` trong `.env` (hoặc Kaggle Secrets). Các khóa dùng chung trong `configs/shared.yaml` (`seed`, `data.*`, `eval.*`, `train.batch_size`, `train.epochs`, `train.early_stopping_patience`, `train.amp`, `train.primary_metric`) được tự động khóa bảo vệ khỏi sweep.
-
-```bash
-# Xem trước JSON cấu hình sweep (không kết nối W&B)
+# Xem trước cấu hình W&B Bayes Sweep (không cần mạng)
 python -m tools.run_sweep --pipeline yolo --dry-run
 
-# Chạy W&B Sweep thực tế (mặc định method: bayes, count: 10 từ shared.yaml)
-python -m tools.run_sweep --pipeline yolo --runtime local --count 10
+# Chạy W&B Bayes Sweep (mặc định 5 lượt, Hyperband min_iter=5)
+python -m tools.run_sweep --pipeline yolo --runtime local --count 5
 
-# Tiếp tục vào một sweep_id có sẵn
-python -m tools.run_sweep --pipeline yolo --sweep-id <entity>/<project>/<sweep_id> --count 5
-```
-
-> Lưu ý: Các tham số thực trong không gian sweep (`train.lr`, `train.weight_decay`, `train.momentum`, `train.warmup_epochs`) dùng phân phối liên tục (`log_uniform_values` / `uniform`), nên chỉ dùng `--method bayes` (mặc định) hoặc `random` (không dùng `grid`).
-
----
-
-### 5.6. Đánh giá trên tập Test & Đóng gói kết quả
-
-```bash
-# Đánh giá lại checkpoint tốt nhất trên tập Test (tính mAP50-95, mAP50, mAP75, AR100, P/R/F1, FPS)
+# Đánh giá lại checkpoint tốt nhất bằng quy trình 6 bước (Test + Val + PR + CM + FPS)
 python -m tools.run_eval --pipeline yolo --runtime local --run-dir outputs/yolo/<run_id>
 
-# Nén toàn bộ log, biểu đồ và checkpoint của một run thành run.zip
+# Đóng gói toàn bộ sản phẩm của một run thành run.zip
 python -m tools.pack_outputs --run-dir outputs/yolo/<run_id>
 ```
 
 ---
 
-### 5.7. Huấn luyện & Tải weights từ Kaggle (2x GPU T4)
-
-#### Cách A: Dùng CLI đẩy tự động từ máy cá nhân (`tools.kaggle_push`)
-Sau khi cấu hình `KAGGLE_USERNAME`, `KAGGLE_KEY`, `KAGGLE_DATASET` (và `WANDB_API_KEY` nếu bật W&B cho kernel private) trong `.env`:
+### 5.5. Huấn luyện trên Kaggle (2× GPU T4)
 
 ```bash
-# 1. Đẩy notebook lên Kaggle và kích hoạt chạy GPU (pipeline: eda | preprocess | yolo | demo)
-python -m tools.kaggle_push --pipeline preprocess --dataset <user>/vietnamese-traffic-signs
-python -m tools.kaggle_push --pipeline yolo --dataset <user>/tsd-voice-alert-preprocessed-data
-
-# 2. Kiểm tra trạng thái chạy trên Kaggle
+python -m tools.kaggle_push --pipeline yolo --dataset zero001206/tsd-voice-alert-preprocessed-data
 python -m tools.kaggle_push --status --pipeline yolo
-
-# 3. Tải output về máy (tự động copy best.pt vào models/<pipeline>/)
 python -m tools.kaggle_push --pull --pipeline yolo
 ```
 
-#### Cách B: Chạy trực tiếp trên giao diện Notebook Kaggle
-Cài đặt Notebook: **Accelerator = GPU T4 ×2**, **Internet = On**, dùng theo thứ tự:
-1. [`notebooks/01_data_analysis.ipynb`](notebooks/01_data_analysis.ipynb): phân tích EDA.
-2. [`notebooks/02_preprocess_offline.ipynb`](notebooks/02_preprocess_offline.ipynb) (Add Data `maitam/vietnamese-traffic-signs`): tạo `data/processed/`, lưu Output thành Kaggle Dataset dùng chung.
-3. [`notebooks/04_train_yolo.ipynb`](notebooks/04_train_yolo.ipynb): Add Input dataset ở bước 2, chỉnh biến tại mục 2 (bao gồm `ONLINE` hoặc `SWEEP_ENABLED`) rồi chạy hết notebook.
-4. Hoặc chạy nhanh cả quy trình trong [`notebooks/00_kaggle_train.ipynb`](notebooks/00_kaggle_train.ipynb) và thử nghiệm end-to-end bằng [`notebooks/05_demo_pipeline.ipynb`](notebooks/05_demo_pipeline.ipynb).
-5. Tải `run.zip` từ tab Output, đặt `best.pt` vào `models/yolo/` để dùng cho Web App / CLI.
+Hoặc chạy trực tiếp [`notebooks/04_train_yolo.ipynb`](notebooks/04_train_yolo.ipynb) / [`notebooks/00_kaggle_train.ipynb`](notebooks/00_kaggle_train.ipynb) trên Kaggle với **Accelerator = GPU T4 ×2** và **Internet = On**.
 
 ---
 
-### 5.8. Chạy bộ kiểm thử tự động (`pytest`)
+### 5.6. Chạy bộ kiểm thử tự động (`pytest`)
 
 ```bash
-# Chạy toàn bộ test suite (unit tests, smoke tests, contract & notebook syntax)
-pytest
-# hoặc ngắn gọn hơn:
+# Kiểm tra cú pháp frontend & chạy toàn bộ 188 test cases
+node --check app/static/app.js
 pytest tests/ -q
-
-# Chạy riêng một nhóm test (ví dụ tiền xử lý hoặc training smoke)
-pytest tests/test_preprocess.py tests/test_training_smoke.py -v
 ```
 
 ---
 
 ## 6. Hệ thống cấu hình phân tầng
 
-[`ts_alert/config/resolve.py`](ts_alert/config/resolve.py) hợp nhất cấu hình từ thấp đến cao theo đúng 6 tầng:
+[`ts_alert/config/resolve.py`](ts_alert/config/resolve.py) hợp nhất cấu hình theo thứ tự ưu tiên từ thấp đến cao:
 
 ```text
-1. configs/shared.yaml                    (Cấu hình BẤT BIẾN dùng chung)
-2. configs/pipelines/<pipeline>.yaml      (Khai báo `inherits: configs/shared.yaml`)
+1. configs/shared.yaml                    (99 dòng chuẩn sạch — nguồn mặc định duy nhất, frame_stride=15)
+2. configs/pipelines/yolo.yaml            (Khai báo `inherits: configs/shared.yaml`, siêu tham số YOLO26m)
 3. configs/runtime/<local|kaggle>.yaml    (Thiết bị, num_gpus, workers, đường dẫn Kaggle)
-4. File --overrides <path.yaml>           (Do notebook 03/04 hoặc sweep trial sinh ra)
+4. File --overrides <path.yaml>           (Do notebook hoặc sweep trial sinh ra)
 5. Tham số --set key=value                (Ghi đè nhanh trên CLI)
 6. Cờ CLI riêng lẻ                        (--data-root, --online/--no-online, --run-name)
 ```
 
-Các khóa trong [`configs/shared.yaml`](configs/shared.yaml) (`seed`, `data.*`, `train.batch_size`, `train.epochs`, `train.early_stopping_patience`, `train.amp`, `train.primary_metric`, `eval.*`) là **chuẩn bất biến dùng chung** — không ghi đè trong `configs/pipelines/*.yaml`.
+Các khóa bất biến (`seed`, `data.*`, `train.batch_size`, `train.epochs`, `train.early_stopping_patience`, `train.amp`, `train.primary_metric`, `eval.*`) được khóa bảo vệ trong `tools/run_sweep.py`.
 
 ---
 
@@ -375,70 +302,106 @@ Các khóa trong [`configs/shared.yaml`](configs/shared.yaml) (`seed`, `data.*`,
 
 | Thành phần | Phiên bản (Local) | Ghi chú |
 |---|---:|---|
-| Python | 3.11.x (3.10 – 3.13) | Khai báo tại [`pyproject.toml`](pyproject.toml) |
-| PyTorch / torchvision | 2.9.1 / 0.24.1 | Trên Kaggle dùng bản cài sẵn của image |
+| Python | 3.11 / 3.12 (3.10–3.13) | Khai báo tại [`pyproject.toml`](pyproject.toml) |
+| PyTorch / torchvision | 2.9.1 / 0.24.1 | Kaggle dùng bản CUDA cài sẵn |
 | Ultralytics | 8.4.175 | Hỗ trợ YOLO26m |
 | torchmetrics / pycocotools | 1.9.0 / 2.0.11 | Tính mAP/AR chuẩn COCO |
-| OpenCV (headless) | 4.12.0.88 | Xử lý ảnh & khung hình |
-| NumPy / pandas / matplotlib | 2.2.6 / 2.3.3 / 3.10.9 | Phân tích & trực quan hóa |
-| Flask | 3.1.3 | Web Server & REST API |
+| OpenCV (headless) | 4.12.0.88 | Giải mã khung hình & xử lý ảnh |
+| Pillow / NumPy / pandas / matplotlib | >=10.0 / 2.2.6 / 2.3.3 / 3.10.9 | Vẽ Unicode tiếng Việt & trực quan hóa |
+| Flask | 3.1.3 | Web Server, REST & SSE API |
 | gTTS / pyttsx3 | 2.5.4 / 2.99 | Tổng hợp giọng nói online / offline |
 | imageio-ffmpeg | 0.6.0 | Binary `ffmpeg` ghép audio/video |
-| PyYAML / pytest | 6.0.3 / 9.1.1 | Cấu hình & kiểm thử |
-| Weights & Biases (`wandb`) | 0.26.1 | Tracking & Sweep (tùy chọn) |
-
-Danh sách đầy đủ tại [`requirements.txt`](requirements.txt).
+| PyYAML / pytest / wandb | 6.0.3 / 9.1.1 / 0.26.1 | Cấu hình, kiểm thử & theo dõi thí nghiệm |
 
 ---
 
-## 8. Kết quả thực nghiệm
+## 8. Quy trình đánh giá & Kết quả thực nghiệm
 
-> Bảng dưới đây sẽ được cập nhật đầy đủ sau đợt huấn luyện chính thức 100 epochs trên **Kaggle 2× GPU T4** (`configs/shared.yaml`).
+Quy trình đánh giá 6 bước ([`ts_alert/eval/evaluate.py`](ts_alert/eval/evaluate.py)) nạp `best.pt` (chu kỳ 63/73 từ phiên huấn luyện 30/11/2026 trên Kaggle 2× Tesla T4, tìm siêu tham số bằng 5 lượt W&B Bayes Sweep: `AdamW`, `lr=0.00028`, `momentum=0.92532`, `weight_decay=0.00025`, `warmup_epochs=4.56`), suy luận một lượt với `raw_conf=0.01`, quét 99 ngưỡng tìm đỉnh Macro-F1 (`conf*=0.49`, `iou=0.25`; đỉnh Val tại `0.60`), tính COCO mAP/AR, dựng ma trận nhầm lẫn $84 \times 84$ và đo tốc độ:
 
-| Chỉ số (tập Test — 371 ảnh, 829 box) | YOLO26m |
-| :--- | :--- |
-| `mAP50-95` *(metric chính)* | *Chờ chạy Kaggle* |
-| `mAP50` | *Chờ chạy Kaggle* |
-| `mAP75` | *Chờ chạy Kaggle* |
-| `AR100` | *Chờ chạy Kaggle* |
-| `Precision / Recall / F1` | *Chờ chạy Kaggle* |
-| Tốc độ suy luận (FPS — GPU / CPU) | *Chờ đo đạc* |
+| Chỉ số đánh giá | Tập Thẩm định (648 ảnh, 1.281 khung) | Tập Kiểm tra (638 ảnh, 1.164 khung) |
+| :--- | :---: | :---: |
+| **`mAP50-95`** *(chỉ số chính)* | 0,8147 | **0,8209** |
+| **`mAP50`** | 0,9619 | **0,9689** |
+| **`mAP75`** | 0,9367 | **0,9341** |
+| **`AR100`** | 0,8414 | **0,8480** |
+| **Macro Precision** *(tại `conf*=0.49`)* | 0,9319 | **0,9687** |
+| **Macro Recall** *(tại `conf*=0.49`)* | 0,9366 | **0,9628** |
+| **Macro F1-score** *(tại `conf*=0.49`)* | 0,9293 | **0,9597** |
+| **PR-AUC** | 0,9258 | **0,9636** |
+
+**Đối chiếu tốc độ suy luận thực đo ($640 \times 640$, batch = 1):**
+
+| Phần cứng & Backend | Độ trễ TB | Tốc độ | Ghi chú triển khai |
+| :--- | :---: | :---: | :--- |
+| **NVIDIA Tesla T4** (PyTorch CUDA) | 36,00 ms | **27,78 FPS** | Thời gian thực trực tiếp trên GPU |
+| **Intel Core i3-1115G4** (PyTorch CPU, `best.pt`) | 415,4 ms | **2,4 FPS** | Được chọn cho Web cục bộ (`frame_stride=15` + đệm 5s + nội suy 60 FPS) |
+| **Intel Core i3-1115G4** (OpenVINO FP32) | 1.452,2 ms | 0,7 FPS | Loại bỏ (chậm hơn PyTorch 3,5× trên CPU 2 nhân) |
 
 ---
 
-## 9. Thành viên, Phân công & Quy trình Git
+## 9. CI/CD & Triển khai Docker
 
-| Thành viên | Vai trò | Nhánh Git | Phạm vi phụ trách |
-| :--- | :--- | :--- | :--- |
-| **Thành viên 1** | Data & Preprocessing | `data-prep` | `analysis/`, `ts_alert/data/`, `configs/shared.yaml` |
-| **Thành viên 2** | YOLO26m & Đánh giá | `model-yolo` | `ts_alert/pipelines/yolo/`, `ts_alert/eval/`, `configs/pipelines/yolo.yaml` |
-| **Thành viên 3** | Backend & Web UI | `backend-ui` | `app/`, `ts_alert/runtime/video_io.py` |
-| **Thành viên 4** | Layer & Voice | `layer-voice` | `ts_alert/postprocess/` |
-| **Thành viên 5** | DB, Docs & Tích hợp | `db-docs` | `ts_alert/db/`, `docs/`, báo cáo, slide |
+Dự án tích hợp sẵn hai workflow **GitHub Actions** tự động và ảnh container **Docker**:
 
-Quy ước chi tiết xem tại [`CONTRIBUTING.md`](CONTRIBUTING.md). Tóm tắt thao tác chuẩn hàng ngày:
+### 9.1. Continuous Integration ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
+Tự động chạy trên mọi `push` và `pull_request` vào `main`:
+1. **`lint-and-validate`**: Kiểm tra biên dịch AST Python (`compileall`), xác thực cú pháp toàn bộ `configs/**/*.yaml` và đủ 83 lớp `configs/classes.csv`, kiểm tra cú pháp JavaScript (`node --check app/static/app.js`), và chặn commit nhầm `.env` / trọng số nặng.
+2. **`test`**: Cài đặt PyTorch CPU wheel nhẹ + `requirements.txt` (có pip cache), chạy toàn bộ **188 bài kiểm thử** (`pytest tests/ -v --junitxml=test-results.xml`) và lưu artifact báo cáo kiểm thử.
+3. **`smoke-web`**: Khởi chạy máy chủ Flask ở chế độ `--fake --store sqlite`, kiểm chứng `/` và `/api/health` (`status == "ok"`, `frame_stride == 15`).
+
+### 9.2. Continuous Delivery ([`.github/workflows/cd.yml`](.github/workflows/cd.yml))
+Tự động chạy khi merge vào `main`, tạo tag phát hành `v*.*.*` hoặc chạy thủ công (`workflow_dispatch`):
+1. **`verify`**: Cổng kiểm chứng chạy lại toàn bộ validate + `pytest` trước khi đóng gói.
+2. **`build-and-publish-docker`**: Build ảnh [`Dockerfile`](Dockerfile) với Buildx cache, chạy container smoke test vào `/api/health`, rồi tự động đẩy lên **GitHub Container Registry** (`ghcr.io/<owner>/vn-tsd-voice-alert:latest` và theo tag phiên bản/SHA).
+3. **`release-package`**: Build gói Python wheel/sdist (`python -m build`) và tự động tạo GitHub Release kèm tệp phân phối khi gắn tag `v*.*.*`.
+
+### 9.3. Chạy nhanh bằng Docker trên máy cá nhân
 
 ```bash
-# 1. Đồng bộ nhánh chính trước khi làm việc
-git checkout main && git pull origin main
-git checkout <nhanh-cua-ban> && git merge main
+# Build ảnh cục bộ
+docker build -t vn-tsd-voice-alert:local .
 
-# 2. Chỉnh sửa code, kiểm thử trước khi commit
-pytest tests/ -q
+# Chạy chế độ mô hình thật (gắn trọng số best.pt và thư mục outputs từ máy host)
+docker run --rm -p 5000:5000 \
+  -v "${PWD}/models/yolo:/app/models/yolo:ro" \
+  -v "${PWD}/outputs:/app/outputs" \
+  vn-tsd-voice-alert:local
 
-# 3. Commit theo Conventional Commits (feat / fix / docs / refactor / test)
-git status
-git add ts_alert/ configs/   # tuyệt đối KHÔNG add data/, outputs/, models/*.pt, *.db, .env
-git commit -m "feat: mo ta ngan gon thay doi"
-git push -u origin <nhanh-cua-ban>
+# Hoặc chạy nhanh chế độ mô phỏng (--fake) không cần best.pt
+docker run --rm -p 5000:5000 vn-tsd-voice-alert:local \
+  python -m app.main --fake --host 0.0.0.0 --port 5000 --store sqlite
 ```
-
-> **Cảnh báo**: Không push trực tiếp lên `main`, không sửa phá vỡ [`docs/DATA_CONTRACT.md`](docs/DATA_CONTRACT.md), và **không** commit dữ liệu/checkpoint nặng hay khóa `.env`. Khi chạy notebook trên Kaggle với repo private, lưu GitHub token vào **Kaggle Secrets (`GH_TOKEN`)** thay vì ghi trực tiếp vào code.
 
 ---
 
-## 10. Tài liệu tham khảo
+## 10. Thành viên, Phân công & Quy trình Git
+
+| Thành viên | MSSV | Vai trò | Phạm vi phụ trách |
+| :--- | :---: | :--- | :--- |
+| **Nguyễn Thanh Bình** | 2410355 | Dữ liệu, Tiền xử lý & YOLO26m | `analysis/`, `ts_alert/data/`, `ts_alert/pipelines/yolo/`, `configs/` |
+| **Lê Ngô Khôi Nguyên** | 2412338 | Nghiên cứu mô hình & Đánh giá | `ts_alert/eval/`, phân tích PR/CM, `context_refiner.py` |
+| **Phạm Minh Đức** | 2410827 | Máy chủ Flask & Giao diện Web | `app/`, `ts_alert/runtime/video_session.py`, `video_io.py` |
+| **Trần Xuân Nghi** | 2312253 | Hậu xử lý hình ảnh & Giọng nói | `ts_alert/postprocess/` (position, draw_layer, dedup, tts, merge_av) |
+| **Phạm Phùng Đăng Khoa** | 2433156 | Cơ sở dữ liệu, Tài liệu & Tích hợp | `ts_alert/db/`, `docs/`, kiểm thử tích hợp & báo cáo |
+
+Quy ước làm việc chi tiết xem tại [`CONTRIBUTING.md`](CONTRIBUTING.md):
+```bash
+git checkout main && git pull origin main
+git checkout -b feat/<ten-tinh-nang>
+node --check app/static/app.js && pytest tests/ -q
+git commit -m "feat: mo ta ngan gon thay doi"
+git push -u origin feat/<ten-tinh-nang>
+```
+
+> **Lưu ý bảo mật**: Không commit `.env`, `models/yolo/*.pt`, `data/`, `outputs/` hay `*.db`. Toàn bộ API key (`WANDB_API_KEY`, `KAGGLE_KEY`) quản lý qua `.env` cục bộ hoặc GitHub/Kaggle Secrets.
+
+---
+
+## 11. Tài liệu tham khảo
 
 1. Redmon et al., *You Only Look Once: Unified, Real-Time Object Detection*, CVPR 2016.
 2. Ultralytics YOLO Documentation: https://docs.ultralytics.com
-3. Bộ dữ liệu biển báo giao thông Việt Nam (Kaggle): https://www.kaggle.com/datasets/maitam/vietnamese-traffic-signs
+3. QCVN 41:2019/BGTVT — Quy chuẩn kỹ thuật quốc gia về báo hiệu đường bộ.
+4. Bộ dữ liệu gốc biển báo giao thông Việt Nam (Hugging Face): https://huggingface.co/datasets/star092304/Traffic-sign-detection-VietNam
+5. Bộ dữ liệu 83 lớp đã tiền xử lý của dự án (Kaggle): https://www.kaggle.com/datasets/zero001206/tsd-voice-alert-preprocessed-data

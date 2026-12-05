@@ -403,59 +403,15 @@ def test_build_context_refiner_enabled_and_disabled(tmp_path: Path) -> None:
     assert build_context_refiner(cfg_off) is None
 
 
-def test_realtime_service_refine_raw_reranks_without_mutating(tmp_path: Path) -> None:
-    """Kiểm tra luồng realtime áp dụng ContextRefiner mà không làm biến đổi đầu vào."""
-    from ts_alert.postprocess.context_refiner import build_context_refiner
-    from ts_alert.runtime.realtime_service import RealtimeSessionManager
-
-    _write_strong_pair_artifacts(tmp_path)
-    refiner = build_context_refiner(
-        {
-            "inference": {
-                "context": {
-                    "enabled": True,
-                    "matrix_dir": str(tmp_path),
-                    "lambda_context": 0.40,
-                    "min_context_conf": 0.40,
-                    "damping_beta": 1.0,
-                }
-            }
-        }
-    )
-    raw = [
-        {"bbox": [0, 0, 20, 20], "class_id": 0, "label": "Sign_0", "confidence": 0.90},
-        {
-            "bbox": [30, 0, 50, 20],
-            "class_id": 1,
-            "label": "Sign_1",
-            "confidence": 0.55,
-            "candidates": [
-                {"class_id": 1, "label": "Sign_1", "confidence": 0.55},
-                {"class_id": 2, "label": "Sign_2", "confidence": 0.52},
-            ],
-        },
-        "invalid_entry",
-    ]
-    refined = RealtimeSessionManager._refine_raw(raw, refiner)
-    # Ứng viên lớp 2 đồng xuất hiện mạnh với lớp 0 nên vượt lên thành top-1
-    assert refined[1]["class_id"] == 2
-    assert refined[1]["label"] == "Sign_2"
-    # Đầu vào gốc không bị mutate và phần tử sai định dạng được giữ nguyên cho _sanitize lọc
-    assert raw[1]["class_id"] == 1
-    assert refined[2] == "invalid_entry"
-
-
-def test_synchronized_pipeline_applies_context_refiner(
+def test_video_session_applies_context_refiner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Kiểm tra SynchronizedPipeline tinh chỉnh ngữ cảnh khi bật và bỏ qua khi tắt."""
+    """Kiểm tra VideoSessionManager áp dụng ma trận ngữ cảnh 83x83 khi xử lý video."""
     from app.store_memory import InMemoryStore
-    from ts_alert.runtime.synchronized_processor import (
-        SynchronizedPipeline,
-        VoiceAlertManager,
-    )
+    from ts_alert.runtime import video_io
+    from ts_alert.runtime.video_session import VideoSessionManager
 
-    _write_strong_pair_artifacts(tmp_path)
+    _write_strong_pair_artifacts(tmp_path / "ctx")
 
     def _fake_synth(text: str, out_path: Path, cfg: dict) -> Path:
         p = Path(out_path)
@@ -464,6 +420,11 @@ def test_synchronized_pipeline_applies_context_refiner(
         return p
 
     monkeypatch.setattr("ts_alert.postprocess.tts.synthesize", _fake_synth)
+
+    video_path = tmp_path / "sample.mp4"
+    with video_io.VideoWriter(video_path, 10.0, (96, 64)) as wr:
+        for _ in range(5):
+            wr.write(np.zeros((64, 96, 3), dtype=np.uint8))
 
     class _PairDetector:
         def predict(self, frame: np.ndarray) -> list[Detection]:
@@ -481,32 +442,38 @@ def test_synchronized_pipeline_applies_context_refiner(
                 },
             ]
 
-    frame = np.zeros((100, 100, 3), dtype=np.uint8)
-    classes = {0: "Sign_0", 1: "Sign_1", 2: "Sign_2"}
-
-    store_on = InMemoryStore()
-    job_on = store_on.create_job("video", "v.mp4", "yolo")
-    cfg_on = {
-        "tts": {"engine": "mock"},
+    base_cfg = {
+        "classes": {0: {"name": "Sign_0"}, 1: {"name": "Sign_1"}, 2: {"name": "Sign_2"}},
+        "postprocess": {
+            "position": {"left_max": 0.33, "right_min": 0.66},
+            "dedup": {"iou_match": 0.5, "lost_frames": 15},
+            "tts": {"engine": "gtts", "lang": "vi", "cache_enabled": False},
+        },
         "inference": {
+            "frame_stride": 5,
             "context": {
                 "enabled": True,
-                "matrix_dir": str(tmp_path),
+                "matrix_dir": str(tmp_path / "ctx"),
                 "lambda_context": 0.40,
                 "min_context_conf": 0.40,
                 "damping_beta": 1.0,
-            }
+            },
         },
     }
-    pipe_on = SynchronizedPipeline(_PairDetector(), cfg_on, classes, store_on, tmp_path / "a1")
-    vm_on = VoiceAlertManager(cfg_on, classes, store_on, tmp_path / "a1", job_on, 1)
-    sync_on, _ = pipe_on._process_frame(frame, 0, 0.0, 10.0, 50.0, job_on, vm_on)
-    assert sync_on.detections[1]["class_id"] == 2
 
+    store_on = InMemoryStore()
+    job_on = store_on.create_job("video", str(video_path), "yolo")
+    mgr_on = VideoSessionManager(store_on, base_cfg, lambda _: _PairDetector(), tmp_path / "out_on")
+    mgr_on.start_session(job_on, video_path, "yolo", frame_stride=5, sync=True)
+    dets_on = store_on.get_detections(job_on)
+    assert len(dets_on) >= 2
+    assert dets_on[1]["class_id"] == 2
+    assert dets_on[1]["label"] == "Sign_2"
+
+    cfg_off = {**base_cfg, "inference": {"frame_stride": 5, "context": {"enabled": False}}}
     store_off = InMemoryStore()
-    job_off = store_off.create_job("video", "v.mp4", "yolo")
-    cfg_off = {"tts": {"engine": "mock"}, "inference": {"context": {"enabled": False, "matrix_dir": str(tmp_path)}}}
-    pipe_off = SynchronizedPipeline(_PairDetector(), cfg_off, classes, store_off, tmp_path / "a2")
-    vm_off = VoiceAlertManager(cfg_off, classes, store_off, tmp_path / "a2", job_off, 1)
-    sync_off, _ = pipe_off._process_frame(frame, 0, 0.0, 10.0, 50.0, job_off, vm_off)
-    assert sync_off.detections[1]["class_id"] == 1
+    job_off = store_off.create_job("video", str(video_path), "yolo")
+    mgr_off = VideoSessionManager(store_off, cfg_off, lambda _: _PairDetector(), tmp_path / "out_off")
+    mgr_off.start_session(job_off, video_path, "yolo", frame_stride=5, sync=True)
+    dets_off = store_off.get_detections(job_off)
+    assert dets_off[1]["class_id"] == 1

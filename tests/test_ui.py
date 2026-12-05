@@ -25,8 +25,7 @@ def client(tmp_path):
     try:
         yield app.test_client()
     finally:
-        app.extensions["tsd"]["runner"].shutdown(wait=False)
-        app.extensions["tsd"]["restore_fakes"]()
+        app.extensions["tsd"]["shutdown"]()
 
 
 def test_index_page_and_static_files(client) -> None:
@@ -69,7 +68,7 @@ def test_health_lists_accepted_extensions(client) -> None:
     assert ".mp4" in accept and ".jpg" in accept
     assert type(health["frame_stride"]) is int
     assert health["frame_stride"] > 0
-    assert health["frame_stride"] == 1
+    assert health["frame_stride"] == 15
 
 
 def test_voice_events_include_position(client, tmp_path) -> None:
@@ -90,7 +89,7 @@ def test_voice_events_include_position(client, tmp_path) -> None:
     assert resp.status_code == 202
     body = resp.get_json()
     assert body["frame_stride"] == 10
-    assert body["stream_url"] == f"/api/jobs/{body['job_id']}/stream"
+    assert body["events_url"] == f"/api/jobs/{body['job_id']}/events"
     events = client.get(f"/api/jobs/{body['job_id']}/voice-events").get_json()
     assert events and all(ev["position"] in ("left", "front", "right") for ev in events)
     assert events[0]["position"] == "left"  # FakeDetector: biển đầu tiên nằm bên trái
@@ -146,7 +145,6 @@ def test_realtime_tts_controls_and_health_config(client) -> None:
     health = response.get_json()
     assert health["realtime"]["tts"] == {
         "playback_rate": 1.8,
-        "compact": True,
         "cutoff_on_pass": True,
         "cutoff_grace_sec": 0.25,
         "cache_enabled": True,
